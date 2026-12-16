@@ -10,8 +10,9 @@ Open Sky versions and releases are managed on GitHub:
 - **GitHub Actions** (`.github/workflows/release.yml`) verifies the version and changelog, builds the
   web app and signed release APK, attaches the APK and its SHA-256 checksum and publishes the GitHub
   Release whenever a version tag is pushed.
-- **GitHub Pages** (<https://hdlopesrocha.github.io/open-sky/>) serves the web app and a mirror of the
-  APK via the `gh-pages` branch (updated with `make gh-pages`).
+- **GitHub Pages** (<https://hdlopesrocha.github.io/open-sky/>) serves the web app only via the
+  `gh-pages` branch (updated with `make gh-pages`). It never hosts APK files: all APK downloads come
+  from GitHub Release assets.
 
 ## Versioning rules
 
@@ -167,7 +168,7 @@ git push origin v1.0.1
    tag itself is wrong and unpublished, delete the broken tag locally/remotely and start over from the
    version bump; do not move a tag after a Release is published.
 
-5. **Publish the web app** (and refresh the Pages APK mirror):
+5. **Publish the web app** (Pages serves the web app only; no APK is copied to `gh-pages`):
 
    ```bash
    make gh-pages
@@ -196,7 +197,8 @@ git push origin v1.0.1
 - [ ] GitHub Release lists `OpenSkyVR-release.apk` and `OpenSkyVR-release.apk.sha256`.
 - [ ] `releases/latest/download/OpenSkyVR-release.apk` resolves to the new version.
 - [ ] APK `versionName` equals `X.Y.Z` and signature verification passes.
-- [ ] Web app deployed with `make gh-pages` and the download buttons point to GitHub Releases.
+- [ ] Web app deployed with `make gh-pages` and the download buttons point to GitHub Releases
+      (the Pages site hosts no APK files).
 - [ ] `[Unreleased]` section opened for the next cycle.
 
 ## Pre-releases
@@ -255,7 +257,8 @@ Tags and published releases are immutable history. Prefer shipping a fix in the 
 | Signing secrets warning in CI | Add the four `ANDROID_*` secrets; the fallback committed APK is intended for bootstrapping/forks |
 | `releases/latest` still serves the old APK | Check the new release is not marked prerelease/draft and is set as **Latest**; allow a minute for CDN caching |
 | Pages shows old web bundle | Run `make gh-pages` after the release; check the Pages deployment from the `gh-pages` branch |
-| `gh-pages` publish script complains about APK | Run `make android-release` first so `OpenSkyVR-release.apk` exists |
+| APK link points somewhere other than GitHub Releases | Download buttons use `releases/latest/download/OpenSkyVR-release.apk`; rebuild the web app (`make build` / `make gh-pages`) after editing `appLinks.ts` |
+| Old Pages APK URL still cached | Pages no longer publishes APK files; the next `make gh-pages` deploy removes them from the `gh-pages` tree (CDN cache may take a moment) |
 
 ## Local reference
 
@@ -268,4 +271,4 @@ Tags and published releases are immutable history. Prefer shipping a fix in the 
 | `make release-notes` / `bash scripts/release-notes.sh vX.Y.Z` | Preview extracted changelog notes |
 | `make android-release` | Build signed release APK (`OpenSkyVR-release.apk`) locally |
 | `make android-debug` | Build debug APK (`OpenSkyVR-debug.apk`) |
-| `make gh-pages` | Build for GitHub Pages and push `dist/` + APK mirror |
+| `make gh-pages` | Build for GitHub Pages and push `dist/` only (no APK files) |

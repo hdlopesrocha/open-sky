@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
-# Build the web app for GitHub Pages and publish dist/ + the signed release APK
-# to the orphan gh-pages branch (optionally pushing to the git remote).
+# Build the web app for GitHub Pages and publish dist/ to the gh-pages branch
+# (optionally pushing to the git remote). Android APKs are distributed only as
+# GitHub Release assets, never from the Pages site.
 #
 # Environment:
 #   PAGES_BASE  sub-path base (default: /open-sky/)
-#   APK_PATH    release APK to publish (default: ./OpenSkyVR-release.apk)
 #   REMOTE      git remote to push to (default: origin)
 #   PUSH        set to 1 to push gh-pages to REMOTE (default: 1)
 #   SKIP_BUILD  set to 1 to reuse an existing dist/ build
@@ -23,7 +23,6 @@ case "$PAGES_BASE" in
   *) PAGES_BASE="$PAGES_BASE/" ;;
 esac
 
-APK_PATH="${APK_PATH:-$ROOT/OpenSkyVR-release.apk}"
 REMOTE="${REMOTE:-origin}"
 PUSH="${PUSH:-1}"
 
@@ -41,10 +40,6 @@ if [ ! -f "$ROOT/dist/index.html" ]; then
   echo "publish-gh-pages: dist/index.html not found — run a build first" >&2
   exit 1
 fi
-if [ ! -f "$APK_PATH" ]; then
-  echo "publish-gh-pages: release APK not found at $APK_PATH — run 'make android-release' first" >&2
-  exit 1
-fi
 if ! grep -q "$PAGES_BASE" "$ROOT/dist/index.html"; then
   echo "publish-gh-pages: warning: dist/index.html does not reference base $PAGES_BASE" >&2
 fi
@@ -55,7 +50,6 @@ rm -f "$INDEX_FILE"
 trap 'rm -rf "$STAGE" "$INDEX_FILE"' EXIT
 
 cp -a "$ROOT/dist/." "$STAGE/"
-cp "$APK_PATH" "$STAGE/OpenSkyVR-release.apk"
 touch "$STAGE/.nojekyll"
 
 GIT_DIR="$(git rev-parse --absolute-git-dir)"
@@ -76,14 +70,14 @@ COMMIT="$(
   git add -A
   TREE="$(git write-tree)"
   if [ -n "$PARENT" ]; then
-    git commit-tree "$TREE" -p "$PARENT" -m "Deploy Open Sky site + Android release APK"
+    git commit-tree "$TREE" -p "$PARENT" -m "Deploy Open Sky site"
   else
-    git commit-tree "$TREE" -m "Deploy Open Sky site + Android release APK"
+    git commit-tree "$TREE" -m "Deploy Open Sky site"
   fi
 )"
 
 git update-ref refs/heads/gh-pages "$COMMIT"
-echo "Updated gh-pages branch ($COMMIT) — site base $PAGES_BASE + APK ($(du -h "$APK_PATH" | cut -f1))"
+echo "Updated gh-pages branch ($COMMIT) — site base $PAGES_BASE (web app only, no APK)"
 
 if [ "$PUSH" = "1" ]; then
   echo "Pushing gh-pages to $REMOTE ..."

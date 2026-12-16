@@ -82,8 +82,8 @@ help:
 	@echo "    make android-clean    Clean Android Gradle build outputs"
 	@echo ""
 	@echo "  Publish"
-	@echo "    make gh-pages         Build for GitHub Pages (base $(PAGES_BASE)) + release APK, update gh-pages branch"
-	@echo "                          and push to $(GIT_REMOTE) (PUSH=0 to keep local)"
+	@echo "    make gh-pages         Build for GitHub Pages (base $(PAGES_BASE)), update gh-pages branch"
+	@echo "                          and push to $(GIT_REMOTE) (PUSH=0 to keep local; web app only)"
 	@echo ""
 	@echo "  Versions & releases (see docs/RELEASING.md)"
 	@echo "    make version          Show package.json version and derived Android versionCode"
@@ -172,10 +172,11 @@ android-install: android-debug
 android-lint: node_modules
 	cd $(ANDROID_DIR) && ./gradlew lintDebug -PskipWebBuild $(GRADLE_FLAGS)
 
-# Build the web app for the project-site sub-path, then publish dist/ + the signed
-# release APK onto the orphan gh-pages branch (and push unless PUSH=0).
-gh-pages: android-release
-	PAGES_BASE="$(PAGES_BASE)" APK_PATH="$(APK_RELEASE_OUT)" REMOTE="$(GIT_REMOTE)" PUSH="$(PUSH)" \
+# Build the web app for the project-site sub-path, then publish dist/ only onto
+# the gh-pages branch (and push unless PUSH=0). APKs are distributed exclusively
+# as GitHub Release assets, so the Pages site never hosts APK files.
+gh-pages: node_modules
+	PAGES_BASE="$(PAGES_BASE)" REMOTE="$(GIT_REMOTE)" PUSH="$(PUSH)" \
 		bash scripts/publish-gh-pages.sh
 
 android-clean:

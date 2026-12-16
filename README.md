@@ -43,7 +43,7 @@ A root `Makefile` wraps all common tasks (run `make help` to list them):
 | `make cloc` | Lines-of-code report with `cloc` (excludes dependencies/build output) and total LOC |
 | `make android-debug` | Build the web app + debug APK and copy it to `OpenSkyVR-debug.apk` |
 | `make android-release` | Build the web app + signed release APK and copy it to `OpenSkyVR-release.apk` |
-| `make gh-pages` | Build for GitHub Pages (`VITE_BASE=/open-sky/`) and publish the site + release APK to the `gh-pages` branch |
+| `make gh-pages` | Build for GitHub Pages (`VITE_BASE=/open-sky/`) and publish the web app to the `gh-pages` branch (no APK files) |
 | `make version` | Show the current `package.json` version and derived Android `versionCode` |
 | `make version-bump VERSION=x.y.z` | Bump `package.json` + `package-lock.json` (web and Android read the version from it) |
 | `make release-check` | Validate version/tag/CHANGELOG and type-check before tagging |
@@ -101,6 +101,8 @@ builds the web app and a signed release APK (or uses the committed signed APK wh
 not configured), attaches the APK plus its SHA-256 checksum and publishes the GitHub Release. The app
 links to the latest-release asset from the welcome screen, the desktop top bar and the field guide
 (**About → Take Open Sky with you**); override with `VITE_ANDROID_APK_URL` if you host the APK elsewhere.
+APK downloads are served **only** from GitHub Releases — GitHub Pages publishes the web app alone and no
+longer mirrors any APK.
 
 `package.json` `version` is the single source of truth: Vite injects it into the web app as
 `__APP_VERSION__`, and Gradle reads it for the Android `versionName` and derived `versionCode`
@@ -111,14 +113,15 @@ secrets, checklist, prereleases, hotfixes and rollback — is documented in
 ```bash
 make version-bump VERSION=1.1.0   # update package.json + package-lock.json
 make release-check                # validate version/changelog + typecheck
-make gh-pages                     # build dist/ with VITE_BASE=/open-sky/, add APK + .nojekyll, push gh-pages
+make gh-pages                     # build dist/ with VITE_BASE=/open-sky/, add .nojekyll, push gh-pages
 PUSH=0 make gh-pages              # update the local gh-pages branch only
 ```
 
 `scripts/publish-gh-pages.sh` creates an orphan-style history on `gh-pages` (no parent for the first
-deploy), so source files stay on the main branch while Pages serves only `dist/` and the APK. All public
-assets (star maps, planet textures, favicon) resolve through `publicAsset()` / Vite's base URL, so the
-same build works at the root (Android WebView, self-hosting) and under the `/open-sky/` project sub-path.
+deploy), so source files stay on the main branch while Pages serves only `dist/`. APK files are never
+copied to `gh-pages`; signed APKs are distributed exclusively through GitHub Releases. All public assets
+(star maps, planet textures, favicon) resolve through `publicAsset()` / Vite's base URL, so the same
+build works at the root (Android WebView, self-hosting) and under the `/open-sky/` project sub-path.
 
 ### On a phone (gyroscope + compass + AR)
 
@@ -193,7 +196,8 @@ https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-rele
 https://github.com/hdlopesrocha/open-sky/releases
 ```
 
-Prebuilt copies are kept at the repository root (and mirrored to the Pages site by `make gh-pages`):
+Prebuilt copies are kept at the repository root for local signing/build fallback; public downloads are
+served exclusively from the GitHub Release assets above:
 
 ```
 OpenSkyVR-release.apk        signed release build (matches package.json version)
@@ -378,7 +382,7 @@ netlify.toml              Netlify build + proxy redirects
 OpenSkyVR-release.apk     prebuilt signed release APK (web app bundled, native VR/AR shell)
 OpenSkyVR-debug.apk       prebuilt debug APK (web app bundled, native VR/AR shell)
 make gh-pages / scripts/publish-gh-pages.sh
-                          builds with the Pages sub-path base and publishes site + APK to gh-pages
+                          builds with the Pages sub-path base and publishes the web app only to gh-pages
 android/                  native Android VR/AR project (Gradle 8.10.2 + AGP 8.8.1, Java, no AndroidX)
   app/src/main/java/com/opensky/vr/MainActivity.java
                           WebView asset host, network proxies, sensor bridge, VR lifecycle, keys, haptics,
