@@ -170,6 +170,7 @@
                 The same live sky in a native shell with rotation-vector sensors, offline assets,
                 Cardboard stereo VR and AR camera passthrough. Signed release APK,
                 v{{ ANDROID_APP_VERSION }} ({{ ANDROID_APK_SIZE }}). Android 8.0 or newer.
+                <a :href="ANDROID_RELEASES_URL" target="_blank" rel="noopener">Release notes &amp; versions</a>
               </p>
             </div>
             <a class="btn btn--primary android-card__btn" :href="ANDROID_APK_URL" target="_blank" rel="noopener">
@@ -194,7 +195,7 @@
       </div>
 
       <footer class="about__foot">
-        <span>Open Sky · v1.0 · made for curious humans under clear skies</span>
+        <span>Open Sky · v{{ APP_VERSION }} · made for curious humans under clear skies</span>
         <button class="btn btn--primary about__done" type="button" @click="store.closeAbout()">Back to the sky</button>
       </footer>
     </section>
@@ -223,7 +224,13 @@ import {
 } from 'lucide-vue-next';
 import { useSky } from '../store/sky';
 import { formatClock, formatCoordPair, formatTimeZoneAbbr } from '../lib/format';
-import { ANDROID_APK_SIZE, ANDROID_APK_URL, ANDROID_APP_VERSION } from '../lib/appLinks';
+import {
+  ANDROID_APK_SIZE,
+  ANDROID_APK_URL,
+  ANDROID_APP_VERSION,
+  ANDROID_RELEASES_URL,
+  APP_VERSION,
+} from '../lib/appLinks';
 
 const store = useSky();
 const { state } = store;
@@ -593,6 +600,17 @@ const satChip = computed(() => {
   font-size: 11.5px;
   line-height: 1.55;
   color: #8b98b1;
+}
+.android-card__copy a {
+  color: #e8c995;
+  text-decoration: none;
+  border-bottom: 1px solid rgba(232, 201, 149, 0.38);
+  white-space: nowrap;
+  transition: color 0.16s ease, border-color 0.16s ease;
+}
+.android-card__copy a:hover {
+  color: var(--amber-bright);
+  border-color: var(--amber-bright);
 }
 .android-card__btn {
   flex: none;

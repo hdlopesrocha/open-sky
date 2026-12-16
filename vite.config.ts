@@ -5,6 +5,10 @@ import { defineConfig } from 'vite';
 import vue from '@vitejs/plugin-vue';
 
 const rootDir = path.dirname(fileURLToPath(import.meta.url));
+const packageJson = JSON.parse(fs.readFileSync(path.join(rootDir, 'package.json'), 'utf8')) as {
+  version: string;
+};
+const appVersion = packageJson.version;
 
 /** Use the self-signed cert in certs/ for the dev/preview servers when present (or VITE_HTTPS=1). */
 function devHttps() {
@@ -37,6 +41,10 @@ export default defineConfig({
   // Set VITE_BASE=/open-sky/ for GitHub Pages project sites; root is the default
   // so the Android WebView shell (https://appassets.androidplatform.net/) works.
   base: process.env.VITE_BASE || '/',
+  define: {
+    // Single source of truth for the app version: package.json.
+    __APP_VERSION__: JSON.stringify(appVersion),
+  },
   plugins: [vue()],
   server: {
     host: '0.0.0.0',

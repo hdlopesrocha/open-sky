@@ -56,7 +56,7 @@ export PORT
 
 .PHONY: help all install dev dev-https build typecheck preview serve cert https clean \
         cloc check android android-debug android-release android-install android-lint \
-        android-clean gh-pages
+        android-clean gh-pages version version-bump release-check release-notes
 
 help:
 	@echo "Open Sky — $(MAKE) targets"
@@ -84,6 +84,12 @@ help:
 	@echo "  Publish"
 	@echo "    make gh-pages         Build for GitHub Pages (base $(PAGES_BASE)) + release APK, update gh-pages branch"
 	@echo "                          and push to $(GIT_REMOTE) (PUSH=0 to keep local)"
+	@echo ""
+	@echo "  Versions & releases (see docs/RELEASING.md)"
+	@echo "    make version          Show package.json version and derived Android versionCode"
+	@echo "    make version-bump VERSION=x.y.z  Update package.json + package-lock.json (web + Android read it)"
+	@echo "    make release-check    Validate tag/version/CHANGELOG + type-check before tagging"
+	@echo "    make release-notes    Print the CHANGELOG section for the current version"
 	@echo ""
 	@echo "  Misc"
 	@echo "    make check            typecheck + Android lint"
@@ -174,6 +180,26 @@ gh-pages: android-release
 
 android-clean:
 	cd $(ANDROID_DIR) && ./gradlew clean $(GRADLE_FLAGS)
+
+# ---------------------------------------------------------------------------
+# Versions & releases (GitHub Releases are published by .github/workflows/release.yml)
+# ---------------------------------------------------------------------------
+
+version:
+	@node scripts/bump-version.mjs
+
+version-bump:
+	@if [ -z "$(VERSION)" ]; then \
+		echo "usage: make version-bump VERSION=x.y.z" >&2; exit 1; \
+	fi
+	@node scripts/bump-version.mjs "$(VERSION)"
+
+release-check: node_modules
+	@bash scripts/check-version.sh
+	@$(NPM) run typecheck
+
+release-notes:
+	@bash scripts/release-notes.sh "v$$(node -p "require('./package.json').version")"
 
 check: typecheck android-lint
 

@@ -14,7 +14,11 @@
     "cert": "bash scripts/gen-cert.sh",
     "dev:https": "VITE_HTTPS=1 vite --host 0.0.0.0",
     "android:release": "npm run build && cd android && ./gradlew assembleRelease -PskipWebBuild",
-    "pages": "bash scripts/publish-gh-pages.sh"
+    "pages": "bash scripts/publish-gh-pages.sh",
+    "version:show": "node scripts/bump-version.mjs",
+    "version:bump": "node scripts/bump-version.mjs",
+    "release:check": "bash scripts/check-version.sh && npm run typecheck",
+    "release:notes": "bash scripts/release-notes.sh"
   },
   "dependencies": {
     "@fontsource-variable/jetbrains-mono": "^5.2.8",

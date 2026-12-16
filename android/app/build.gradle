@@ -6,6 +6,18 @@ def webRoot = rootProject.projectDir.parentFile
 def webDist = new File(webRoot, 'dist')
 def generatedAssetsDir = file("$buildDir/generated/openSkyAssets")
 
+// The root package.json is the single source of truth for the app version.
+def webPackage = new groovy.json.JsonSlurper().parse(new File(webRoot, 'package.json'))
+def appVersionName = webPackage.version.toString()
+def appVersionMatch = appVersionName =~ /^(\d+)\.(\d+)\.(\d+)/
+if (!appVersionMatch.matches()) {
+    throw new GradleException("package.json version must start with MAJOR.MINOR.PATCH (got '${appVersionName}')")
+}
+// Android versionCode: 1.2.3 -> 10203 (major*10000 + minor*100 + patch).
+def appVersionCode = appVersionMatch.group(1).toInteger() * 10000 +
+        appVersionMatch.group(2).toInteger() * 100 +
+        appVersionMatch.group(3).toInteger()
+
 // Release signing is configured locally via android/keystore.properties + a keystore
 // under android/keystore/ (both git-ignored). Without them, release builds stay unsigned.
 def keystoreProperties = new Properties()
@@ -23,8 +35,8 @@ android {
         applicationId 'com.opensky.vr'
         minSdk 26
         targetSdk 35
-        versionCode 1
-        versionName '1.0.0'
+        versionCode appVersionCode
+        versionName appVersionName
         resourceConfigurations += ['en']
     }
 

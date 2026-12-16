@@ -44,6 +44,10 @@ A root `Makefile` wraps all common tasks (run `make help` to list them):
 | `make android-debug` | Build the web app + debug APK and copy it to `OpenSkyVR-debug.apk` |
 | `make android-release` | Build the web app + signed release APK and copy it to `OpenSkyVR-release.apk` |
 | `make gh-pages` | Build for GitHub Pages (`VITE_BASE=/open-sky/`) and publish the site + release APK to the `gh-pages` branch |
+| `make version` | Show the current `package.json` version and derived Android `versionCode` |
+| `make version-bump VERSION=x.y.z` | Bump `package.json` + `package-lock.json` (web and Android read the version from it) |
+| `make release-check` | Validate version/tag/CHANGELOG and type-check before tagging |
+| `make release-notes` | Print the `CHANGELOG.md` section for the current version |
 | `make android-install` | Build the debug APK, install and launch it via `adb` |
 | `make android-lint` | Android lint for the debug variant |
 | `make android-clean` | Clean Android Gradle build outputs |
@@ -83,19 +87,32 @@ Other deployment options (HTTPS automatic): Vercel/Netlify configs are included,
 (Cloudflare Tunnel, ngrok, localtunnel, …). For the installable Android app the wrapper supplies
 sensors, location and camera natively, so no certificate is involved.
 
-### GitHub Pages & Android download
+### GitHub Releases, versions & Pages
 
-The web app is published at <https://hdlopesrocha.github.io/open-sky/>, and the signed Android release
-APK is published alongside it at
-<https://hdlopesrocha.github.io/open-sky/OpenSkyVR-release.apk>.
+The web app is published at <https://hdlopesrocha.github.io/open-sky/>. Android releases are managed
+on GitHub Releases:
 
-The app links to the APK from the welcome screen, the top bar (desktop widths) and the field guide
-(**About → Take Open Sky with you**). Override the link target with `VITE_ANDROID_APK_URL` if you host
-the APK elsewhere.
+- Latest release: <https://github.com/hdlopesrocha/open-sky/releases/latest>
+- Latest signed APK: <https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk>
+- Release history: <https://github.com/hdlopesrocha/open-sky/releases>
+
+Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which verifies the version and changelog,
+builds the web app and a signed release APK (or uses the committed signed APK when signing secrets are
+not configured), attaches the APK plus its SHA-256 checksum and publishes the GitHub Release. The app
+links to the latest-release asset from the welcome screen, the desktop top bar and the field guide
+(**About → Take Open Sky with you**); override with `VITE_ANDROID_APK_URL` if you host the APK elsewhere.
+
+`package.json` `version` is the single source of truth: Vite injects it into the web app as
+`__APP_VERSION__`, and Gradle reads it for the Android `versionName` and derived `versionCode`
+(`major*10000 + minor*100 + patch`). The full versioning and release protocol — SemVer rules, signing
+secrets, checklist, prereleases, hotfixes and rollback — is documented in
+[docs/RELEASING.md](docs/RELEASING.md).
 
 ```bash
-make gh-pages          # build dist/ with VITE_BASE=/open-sky/, add APK + .nojekyll, push gh-pages
-PUSH=0 make gh-pages   # update the local gh-pages branch only
+make version-bump VERSION=1.1.0   # update package.json + package-lock.json
+make release-check                # validate version/changelog + typecheck
+make gh-pages                     # build dist/ with VITE_BASE=/open-sky/, add APK + .nojekyll, push gh-pages
+PUSH=0 make gh-pages              # update the local gh-pages branch only
 ```
 
 `scripts/publish-gh-pages.sh` creates an orphan-style history on `gh-pages` (no parent for the first
@@ -169,16 +186,17 @@ full-screen **side-by-side stereoscopic Cardboard view**:
 
 ### Native Android app (`android/`)
 
-The signed **release APK** is published with the web app:
+The signed **release APK** is published on GitHub Releases:
 
 ```
-https://hdlopesrocha.github.io/open-sky/OpenSkyVR-release.apk
+https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk
+https://github.com/hdlopesrocha/open-sky/releases
 ```
 
-Prebuilt copies are kept at the repository root:
+Prebuilt copies are kept at the repository root (and mirrored to the Pages site by `make gh-pages`):
 
 ```
-OpenSkyVR-release.apk        signed release build (v1.0.0)
+OpenSkyVR-release.apk        signed release build (matches package.json version)
 OpenSkyVR-debug.apk          debug build (also android/app/build/outputs/apk/debug/app-debug.apk)
 ```
 
@@ -252,7 +270,9 @@ keyPassword=…
 
 `make android-release` builds the web app, signs the release APK with that key and copies it to
 `./OpenSkyVR-release.apk`. Without `android/keystore.properties`, Gradle still produces an unsigned
-`app-release-unsigned.apk` (and `make android-release` prints a reminder).
+`app-release-unsigned.apk` (and `make android-release` prints a reminder). For CI releases, configure
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS` and `ANDROID_KEY_PASSWORD`
+as GitHub Actions secrets as described in [docs/RELEASING.md](docs/RELEASING.md).
 
 Typical device flow: launch **Open Sky VR** → allow location if prompted (or use network estimate / swipe
 explore) → tap **AR** to overlay the sky on the live camera feed (allow camera when prompted), or tap
@@ -346,7 +366,11 @@ Browser ──► Open-Meteo geocoding / BigDataCloud reverse geocoding
 
 ```
 index.html
-Makefile                  web + Android + HTTPS + cloc targets (run `make help`)
+CHANGELOG.md              Keep a Changelog history; source for GitHub Release notes
+docs/RELEASING.md         versioning + release protocol (tags, CI workflow, signing secrets, rollback)
+.github/workflows/release.yml
+                          tag-triggered release: verifies version/changelog, builds, publishes APK + checksum
+Makefile                  web + Android + HTTPS + cloc + version targets (run `make help`)
 vite.config.ts            Vite + dev proxies (+ optional HTTPS from certs/)
 server.mjs                zero-dependency production server (static dist + cached proxies, auto HTTPS)
 vercel.json, api/         serverless proxies for Vercel (horizons, celestrak)
@@ -361,7 +385,7 @@ android/                  native Android VR/AR project (Gradle 8.10.2 + AGP 8.8.
                           camera permission bridge for AR
   app/src/main/AndroidManifest.xml   permissions (location, camera, vibrate) + optional camera features
   app/src/main/res/       adaptive icon, theme, strings
-  app/build.gradle        builds web app + syncs dist/ into APK assets + optional release signing
+  app/build.gradle        builds web app + syncs dist/ into APK assets + reads version from package.json
 certs/                    git-ignored self-signed TLS certs generated by `make cert`
 public/
   favicon.svg
@@ -371,6 +395,9 @@ scripts/
   build-data.py           rebuilds src/data catalogues from HYG + d3-celestial raw files
   gen-cert.sh             generates the self-signed HTTPS certificate (SANs: localhost, hostname, LAN IPs)
   publish-gh-pages.sh     builds for GitHub Pages and updates/pushes the gh-pages branch
+  bump-version.mjs        show/bump package.json + package-lock.json version
+  check-version.sh        validates tag == package.json == package-lock + CHANGELOG section
+  release-notes.sh        extracts a version's CHANGELOG section for GitHub Releases
 src/
   App.vue                 app shell, HUD, global shortcuts, modal routing
   style.css               design tokens, buttons, modals, sky-label + reticle styles
@@ -401,7 +428,7 @@ src/
     labelLayer.ts         DOM label diffing, projection, collision avoidance, reticle, horizon marks
     format.ts             display formatting helpers
     assets.ts             publicAsset() — resolves public/ files against Vite's base URL
-    appLinks.ts           published Android APK URL + version metadata
+    appLinks.ts           GitHub Releases APK URL + build-time app version
   data/
     bodies.ts             curated body/asteroid/moon definitions and facts
     notes.ts              curated star & constellation notes and aliases
@@ -448,3 +475,4 @@ Open Sky is an educational/atlas project. Satellite pass predictions and asteroi
 approximate; do not use it for navigation or safety-critical decisions. Cardboard lens distortion is a
 generic radial profile — fine-tune IPD/FOV/distortion for your viewer; it is not calibrated per headset.
 The published `OpenSkyVR-release.apk` is signed with a local release key; the debug APK is debug-signed.
+See [docs/RELEASING.md](docs/RELEASING.md) for the release and versioning protocol.
