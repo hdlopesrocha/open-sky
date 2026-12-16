@@ -1,0 +1,19 @@
+node_modules
+dist
+scripts/raw
+*.log
+.DS_Store
+.env
+certs
+
+# Android
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+
+# Android release signing (local secrets — never commit)
+android/keystore/
+android/keystore.properties

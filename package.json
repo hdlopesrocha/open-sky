@@ -1,0 +1,40 @@
+{
+  "name": "open-sky",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0",
+    "build": "vue-tsc --noEmit && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "start": "node server.mjs",
+    "android:build": "npm run build && cd android && ./gradlew assembleDebug -PskipWebBuild",
+    "android:install": "adb install -r android/app/build/outputs/apk/debug/app-debug.apk",
+    "typecheck": "vue-tsc --noEmit",
+    "cert": "bash scripts/gen-cert.sh",
+    "dev:https": "VITE_HTTPS=1 vite --host 0.0.0.0",
+    "android:release": "npm run build && cd android && ./gradlew assembleRelease -PskipWebBuild",
+    "pages": "bash scripts/publish-gh-pages.sh"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^5.2.8",
+    "@fontsource-variable/manrope": "^5.2.8",
+    "@fontsource/instrument-serif": "^5.2.8",
+    "astronomy-engine": "^2.1.19",
+    "lucide-vue-next": "^0.468.0",
+    "satellite.js": "^5.0.0",
+    "three": "^0.170.0",
+    "vue": "^3.5.13"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.170.0",
+    "@vitejs/plugin-vue": "^5.2.1",
+    "typescript": "~5.6.3",
+    "vite": "^6.0.5",
+    "vue-tsc": "^2.2.0"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}
