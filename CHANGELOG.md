@@ -11,6 +11,18 @@ matching `## [version]` section by the GitHub Release workflow.
 Changes queued for the next release go here. Add the new version section with its
 release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+## [1.0.1] - 2026-12-16
+
+### Changed
+
+- Android download links now resolve to the latest signed GitHub Release asset
+  (`releases/latest/download/OpenSkyVR-release.apk`), with release notes and version history linked
+  from the field guide.
+- App version is injected from `package.json` into the web app, Android `versionName`/`versionCode`
+  and the About dialog, so version bumps happen in one place.
+- Added a GitHub Release workflow, version/changelog helper scripts and the release protocol in
+  `docs/RELEASING.md`.
+
 ## [1.0.0] - 2026-12-16
 
 ### Added
@@ -39,5 +51,6 @@ release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md
   display rotation roll so the horizon stays level at 90° and 270°.
 - Motion/AR camera stream lifecycle and permissions on the web and Android bridges.
 
-## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.0...HEAD
+## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.1
 [1.0.0]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.0
