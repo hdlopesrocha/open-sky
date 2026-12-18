@@ -11,6 +11,15 @@ matching `## [version]` section by the GitHub Release workflow.
 Changes queued for the next release go here. Add the new version section with its
 release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+## [1.1.1] - 2026-12-18
+
+### Fixed
+
+- VR mode now applies barrel lens pre-distortion around each eye's actual lens centre, aligns
+  per-eye projections to the viewer's lens spacing and phone screen width, renders eyes at native
+  high-DPI resolution, and hides the non-stereo VR bar/hints after idle so text and objects stay
+  sharp and fuse comfortably.
+
 ## [1.1.0] - 2026-12-18
 
 ### Added
@@ -59,7 +68,8 @@ release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md
   display rotation roll so the horizon stays level at 90° and 270°.
 - Motion/AR camera stream lifecycle and permissions on the web and Android bridges.
 
-## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.0...HEAD
+## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.1...HEAD
+[1.1.1]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.1
 [1.0.0]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.0
