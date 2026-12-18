@@ -93,13 +93,14 @@ The web app is published at <https://hdlopesrocha.github.io/open-sky/>. Android 
 on GitHub Releases:
 
 - Latest release: <https://github.com/hdlopesrocha/open-sky/releases/latest>
-- Latest signed APK: <https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk>
+- Latest signed APK: <https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk>
 - Release history: <https://github.com/hdlopesrocha/open-sky/releases>
 
 Pushing a `vX.Y.Z` tag runs `.github/workflows/release.yml`, which verifies the version and changelog,
 builds the web app and a signed release APK (or uses the committed signed APK when signing secrets are
-not configured), attaches the APK plus its SHA-256 checksum and publishes the GitHub Release. The app
-links to the latest-release asset from the welcome screen, the desktop top bar and the field guide
+not configured), attaches the standard `OpenSkyVR-vX.Y.Z.apk` (versioned) and `OpenSkyVR-latest.apk`
+(byte-identical latest alias) assets plus `OpenSkyVR-vX.Y.Z.apk.sha256`, and publishes the GitHub
+Release. The app links to the latest-release asset from the welcome screen, the desktop top bar and the field guide
 (**About → Take Open Sky with you**); override with `VITE_ANDROID_APK_URL` if you host the APK elsewhere.
 APK downloads are served **only** from GitHub Releases — GitHub Pages publishes the web app alone and no
 longer mirrors any APK.
@@ -202,16 +203,20 @@ full-screen **side-by-side stereoscopic Cardboard view**:
 The signed **release APK** is published on GitHub Releases:
 
 ```
-https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk
+https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk
 https://github.com/hdlopesrocha/open-sky/releases
 ```
 
-Prebuilt copies are kept at the repository root for local signing/build fallback; public downloads are
-served exclusively from the GitHub Release assets above:
+GitHub Release assets follow the standard naming convention: `OpenSkyVR-vX.Y.Z.apk` is the immutable
+versioned APK for tag `vX.Y.Z`, and `OpenSkyVR-latest.apk` is its byte-identical latest alias. Prebuilt
+copies are kept at the repository root for local signing/build fallback; public downloads are served
+exclusively from the GitHub Release assets above:
 
 ```
-OpenSkyVR-release.apk        signed release build (matches package.json version)
-OpenSkyVR-debug.apk          debug build (also android/app/build/outputs/apk/debug/app-debug.apk)
+OpenSkyVR-vX.Y.Z.apk         GitHub Release asset: versioned signed release build
+OpenSkyVR-latest.apk         GitHub Release asset: latest alias (portfolio/web downloads)
+OpenSkyVR-release.apk        local prebuilt signed release build used as workflow fallback
+OpenSkyVR-debug.apk          local debug build (never attached to a release)
 ```
 
 - **Package** `com.opensky.vr`, app label **Open Sky VR**, minSdk 26 (Android 8.0), target/compile SDK 35,
@@ -384,7 +389,8 @@ index.html
 CHANGELOG.md              Keep a Changelog history; source for GitHub Release notes
 docs/RELEASING.md         versioning + release protocol (tags, CI workflow, signing secrets, rollback)
 .github/workflows/release.yml
-                          tag-triggered release: verifies version/changelog, builds, publishes APK + checksum
+                          tag-triggered release: verifies version/changelog, builds, publishes standard APKs + checksum
+AGENTS.md                 agent instructions, including the mandatory APK release naming standard
 Makefile                  web + Android + HTTPS + cloc + version targets (run `make help`)
 vite.config.ts            Vite + dev proxies (+ optional HTTPS from certs/)
 server.mjs                zero-dependency production server (static dist + cached proxies, auto HTTPS)
@@ -489,5 +495,5 @@ Texture resolution is chosen at runtime from GPU limits / form factor:
 Open Sky is an educational/atlas project. Satellite pass predictions and asteroid fallback orbits are
 approximate; do not use it for navigation or safety-critical decisions. Cardboard lens distortion is a
 generic radial profile — fine-tune IPD/FOV/distortion for your viewer; it is not calibrated per headset.
-The published `OpenSkyVR-release.apk` is signed with a local release key; the debug APK is debug-signed.
+The published `OpenSkyVR-vX.Y.Z.apk` / `OpenSkyVR-latest.apk` release assets are signed with a local release key; the debug APK is debug-signed.
 See [docs/RELEASING.md](docs/RELEASING.md) for the release and versioning protocol.

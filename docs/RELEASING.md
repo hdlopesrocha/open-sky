@@ -5,7 +5,7 @@ Open Sky versions and releases are managed on GitHub:
 - **Version tags** follow `vMAJOR.MINOR.PATCH` (for example `v1.0.1`) and are the canonical release identifiers.
 - **GitHub Releases** are the canonical Android download channel:
   - latest release: <https://github.com/hdlopesrocha/open-sky/releases/latest>
-  - latest signed APK: <https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk>
+  - latest signed APK: <https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk>
   - full history: <https://github.com/hdlopesrocha/open-sky/releases>
 - **GitHub Actions** (`.github/workflows/release.yml`) verifies the version and changelog, builds the
   web app and signed release APK, attaches the APK and its SHA-256 checksum and publishes the GitHub
@@ -48,15 +48,20 @@ Each GitHub Release attaches:
 
 | Asset | Description |
 | --- | --- |
-| `OpenSkyVR-release.apk` | Signed Android release APK with the bundled web app |
-| `OpenSkyVR-release.apk.sha256` | `sha256sum` checksum of the APK |
+| `OpenSkyVR-vX.Y.Z.apk` | Versioned signed release APK with the bundled web app (immutable for tag `vX.Y.Z`) |
+| `OpenSkyVR-latest.apk` | Byte-identical latest alias of the versioned APK, uploaded on every release |
+| `OpenSkyVR-vX.Y.Z.apk.sha256` | `sha256sum` checksums for both release APKs |
 | GitHub's auto-generated source archive (`Source code (zip)` / `(tar.gz)`) | Source tree at the tag |
+
+Release APK assets follow the shared hdlopesrocha convention: `<App>-v<X.Y.Z>.apk` for the
+immutable versioned build and `<App>-latest.apk` for the stable latest alias. For Open Sky
+`<App>` is `OpenSkyVR`.
 
 The release notes come from the matching `## [<version>]` section of `CHANGELOG.md`, followed by links
 to the web app, APK checksum and tagged source.
 
 The web app links its **Download the Android app** buttons to
-`https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk`, so a new
+`https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk`, so a new
 GitHub Release becomes the default download as soon as it is published (drafts and prereleases are
 ignored by `releases/latest`). Override the link at build time with `VITE_ANDROID_APK_URL` if needed.
 
@@ -82,8 +87,10 @@ The job:
 4. Builds the signed release APK from source when the signing secrets below are configured. Otherwise it
    falls back to the signed `OpenSkyVR-release.apk` committed at the tag and emits a workflow warning.
 5. Verifies the APK signature with `apksigner` and that `versionName` matches the tag version with `aapt`.
-6. Writes `OpenSkyVR-release.apk.sha256`, generates notes from the changelog and runs `gh release
-   create` (or `gh release edit` + `gh release upload --clobber` if the release already exists).
+6. Stages the standard release assets `OpenSkyVR-vX.Y.Z.apk` (versioned) and `OpenSkyVR-latest.apk`
+   (byte-identical alias), writes `OpenSkyVR-vX.Y.Z.apk.sha256`, generates notes from the changelog and
+   runs `gh release create` (or `gh release edit` + `gh release upload --clobber` if the release already
+   exists).
 
 Tags containing a SemVer pre-release suffix (`v1.2.0-rc.1`) are created with `--prerelease`, so they do
 not become the `latest` release.
@@ -177,13 +184,14 @@ git push origin v1.0.1
 6. **Verify the public release**:
 
    ```bash
-   curl -sIL https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk | grep -i '^HTTP/'
-   curl -sL -o /tmp/OpenSkyVR-release.apk \
-     https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk
-   curl -sL -o /tmp/OpenSkyVR-release.apk.sha256 \
-     https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-release.apk.sha256
-   (cd /tmp && sha256sum -c OpenSkyVR-release.apk.sha256)
-   apksigner verify --print-certs /tmp/OpenSkyVR-release.apk
+   curl -sIL https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk | grep -i '^HTTP/'
+   curl -sL -o /tmp/OpenSkyVR-latest.apk \
+     https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-latest.apk
+   curl -sL -o /tmp/OpenSkyVR-vX.Y.Z.apk.sha256 \
+     https://github.com/hdlopesrocha/open-sky/releases/latest/download/OpenSkyVR-vX.Y.Z.apk.sha256
+   # Run from /tmp after renaming the downloaded APK to OpenSkyVR-latest.apk or OpenSkyVR-vX.Y.Z.apk
+   sha256sum /tmp/OpenSkyVR-latest.apk
+   apksigner verify --print-certs /tmp/OpenSkyVR-latest.apk
    ```
 
    Check that the release page shows the expected tag, notes and both APK assets, and that
@@ -194,8 +202,8 @@ git push origin v1.0.1
 - [ ] `package.json` / `package-lock.json` version matches the tag `vX.Y.Z`.
 - [ ] `CHANGELOG.md` has a dated `## [X.Y.Z]` section and updated compare links.
 - [ ] Tag `vX.Y.Z` is pushed and the **Release** workflow is green.
-- [ ] GitHub Release lists `OpenSkyVR-release.apk` and `OpenSkyVR-release.apk.sha256`.
-- [ ] `releases/latest/download/OpenSkyVR-release.apk` resolves to the new version.
+- [ ] GitHub Release lists `OpenSkyVR-vX.Y.Z.apk`, `OpenSkyVR-latest.apk` and `OpenSkyVR-vX.Y.Z.apk.sha256` (byte-identical APKs).
+- [ ] `releases/latest/download/OpenSkyVR-latest.apk` resolves to the new version.
 - [ ] APK `versionName` equals `X.Y.Z` and signature verification passes.
 - [ ] Web app deployed with `make gh-pages` and the download buttons point to GitHub Releases
       (the Pages site hosts no APK files).
@@ -257,7 +265,7 @@ Tags and published releases are immutable history. Prefer shipping a fix in the 
 | Signing secrets warning in CI | Add the four `ANDROID_*` secrets; the fallback committed APK is intended for bootstrapping/forks |
 | `releases/latest` still serves the old APK | Check the new release is not marked prerelease/draft and is set as **Latest**; allow a minute for CDN caching |
 | Pages shows old web bundle | Run `make gh-pages` after the release; check the Pages deployment from the `gh-pages` branch |
-| APK link points somewhere other than GitHub Releases | Download buttons use `releases/latest/download/OpenSkyVR-release.apk`; rebuild the web app (`make build` / `make gh-pages`) after editing `appLinks.ts` |
+| APK link points somewhere other than GitHub Releases | Download buttons use `releases/latest/download/OpenSkyVR-latest.apk`; rebuild the web app (`make build` / `make gh-pages`) after editing `appLinks.ts` |
 | Old Pages APK URL still cached | Pages no longer publishes APK files; the next `make gh-pages` deploy removes them from the `gh-pages` tree (CDN cache may take a moment) |
 
 ## Local reference

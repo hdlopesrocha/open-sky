@@ -125,7 +125,9 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p release-assets
-          OUT="$GITHUB_WORKSPACE/release-assets/OpenSkyVR-release.apk"
+          # Temporary build/staging path; published assets follow the shared
+          # <App>-v<X.Y.Z>.apk + <App>-latest.apk convention below.
+          OUT="$RUNNER_TEMP/OpenSkyVR-release.apk"
 
           if [ -n "${ANDROID_KEYSTORE_BASE64:-}" ]; then
             echo "Building signed release APK from source with repository secrets."
@@ -165,12 +167,18 @@ jobs:
           fi
           echo "Verified signed APK versionName=$ACTUAL_VERSION"
 
-          (cd release-assets && sha256sum OpenSkyVR-release.apk > OpenSkyVR-release.apk.sha256)
-          cat release-assets/OpenSkyVR-release.apk.sha256
+          # Standard release asset names: versioned immutable APK + latest alias.
+          VERSIONED="OpenSkyVR-v${RELEASE_VERSION}.apk"
+          LATEST="OpenSkyVR-latest.apk"
+          cp "$OUT" "release-assets/$VERSIONED"
+          cp "$OUT" "release-assets/$LATEST"
+          (cd release-assets && sha256sum "$VERSIONED" "$LATEST" > "${VERSIONED}.sha256")
+          cat "release-assets/${VERSIONED}.sha256"
 
       - name: Generate release notes
         env:
           RELEASE_TAG: ${{ steps.meta.outputs.tag }}
+          RELEASE_VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
           bash tooling/scripts/release-notes.sh "$RELEASE_TAG" > release-notes.md
@@ -179,7 +187,7 @@ jobs:
           ---
 
           **Web app:** https://hdlopesrocha.github.io/open-sky/
-          **Android app:** download \`OpenSkyVR-release.apk\` below; the SHA-256 checksum is in \`OpenSkyVR-release.apk.sha256\`.
+          **Android app:** download \`OpenSkyVR-v${RELEASE_VERSION}.apk\` (pinned to this release) or \`OpenSkyVR-latest.apk\` (latest alias) below; SHA-256 checksums are in \`OpenSkyVR-v${RELEASE_VERSION}.apk.sha256\`.
           **Source:** https://github.com/${{ github.repository }}/tree/$RELEASE_TAG
           EOF
 
@@ -194,13 +202,16 @@ jobs:
           if [[ "$RELEASE_VERSION" == *-* ]]; then
             PRERELEASE_FLAG="--prerelease"
           fi
+          VERSIONED="OpenSkyVR-v${RELEASE_VERSION}.apk"
+          LATEST="OpenSkyVR-latest.apk"
+          CHECKSUM="${VERSIONED}.sha256"
           if gh release view "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release edit "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" \
               --title "Open Sky $RELEASE_TAG" --notes-file release-notes.md $PRERELEASE_FLAG
             gh release upload "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" \
-              release-assets/OpenSkyVR-release.apk release-assets/OpenSkyVR-release.apk.sha256 --clobber
+              "release-assets/$VERSIONED" "release-assets/$LATEST" "release-assets/$CHECKSUM" --clobber
           else
             gh release create "$RELEASE_TAG" -R "$GITHUB_REPOSITORY" \
-              release-assets/OpenSkyVR-release.apk release-assets/OpenSkyVR-release.apk.sha256 \
+              "release-assets/$VERSIONED" "release-assets/$LATEST" "release-assets/$CHECKSUM" \
               --title "Open Sky $RELEASE_TAG" --notes-file release-notes.md --verify-tag $PRERELEASE_FLAG
           fi
