@@ -56,17 +56,36 @@ import {
 
 const LAYERS_KEY = 'opensky:layers:v1';
 const VR_SETTINGS_KEY = 'opensky:vr:v1';
-const DEFAULT_VR_SETTINGS: VrSettings = { ipdMm: 63.5, fovDeg: 90, distortion: 0.45 };
+const DEFAULT_VR_SETTINGS: VrSettings = {
+  ipdMm: 63.5,
+  fovDeg: 90,
+  distortion: 0.45,
+  screenWidthMm: 150,
+};
 const VR_LIMITS: Record<keyof VrSettings, [number, number]> = {
   ipdMm: [52, 76],
   fovDeg: [65, 105],
   distortion: [0, 0.9],
+  screenWidthMm: [100, 200],
 };
 
 function clampVrValue(key: keyof VrSettings, value: number): number {
   const [lo, hi] = VR_LIMITS[key];
   if (!Number.isFinite(value)) return DEFAULT_VR_SETTINGS[key];
   return Math.min(hi, Math.max(lo, value));
+}
+
+/** Rough physical landscape screen width from CSS pixels (~1/160 inch per CSS pixel on phones). */
+function estimateVrScreenWidthMm(): number {
+  if (typeof window === 'undefined') return DEFAULT_VR_SETTINGS.screenWidthMm;
+  const ua = navigator.userAgent || '';
+  const mobile =
+    /Android|iPhone|iPad|iPod|Mobile/i.test(ua) ||
+    (typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches);
+  if (!mobile) return DEFAULT_VR_SETTINGS.screenWidthMm;
+  const cssLong = Math.max(window.screen?.width || 0, window.screen?.height || 0);
+  if (!Number.isFinite(cssLong) || cssLong <= 0) return DEFAULT_VR_SETTINGS.screenWidthMm;
+  return clampVrValue('screenWidthMm', cssLong * 0.159);
 }
 
 function loadVrSettings(): VrSettings {
@@ -81,12 +100,16 @@ function loadVrSettings(): VrSettings {
           'distortion',
           Number(parsed.distortion ?? DEFAULT_VR_SETTINGS.distortion),
         ),
+        screenWidthMm: clampVrValue(
+          'screenWidthMm',
+          Number(parsed.screenWidthMm ?? estimateVrScreenWidthMm()),
+        ),
       };
     }
   } catch {
     /* ignore */
   }
-  return { ...DEFAULT_VR_SETTINGS };
+  return { ...DEFAULT_VR_SETTINGS, screenWidthMm: estimateVrScreenWidthMm() };
 }
 
 function persistVrSettings() {
@@ -1015,6 +1038,7 @@ function resetVrSettings() {
   state.vrSettings.ipdMm = DEFAULT_VR_SETTINGS.ipdMm;
   state.vrSettings.fovDeg = DEFAULT_VR_SETTINGS.fovDeg;
   state.vrSettings.distortion = DEFAULT_VR_SETTINGS.distortion;
+  state.vrSettings.screenWidthMm = estimateVrScreenWidthMm();
   persistVrSettings();
 }
 

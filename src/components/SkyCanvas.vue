@@ -244,17 +244,25 @@ const DISTORTION_FRAGMENT = /* glsl */ `
   uniform float uAspect;
   uniform float uK1;
   uniform float uK2;
+  uniform float uLensOffset;
   uniform float uVignette;
   uniform float uGap;
   varying vec2 vUv;
 
-  vec3 sampleEye(sampler2D tex, vec2 p) {
-    // Cardboard-style pincushion pre-warp: pull samples inward toward the centre at the edges
-    // so real viewer lenses (which add barrel distortion) straighten the image.
-    vec2 q = vec2(p.x * uAspect, p.y);
-    float r2 = dot(q, q);
-    float scale = 1.0 / (1.0 + uK1 * r2 + uK2 * r2 * r2);
-    vec2 uv = p * scale * 0.5 + 0.5;
+  vec3 sampleEye(sampler2D tex, vec2 p, float lensCenter) {
+    // Cardboard-style barrel pre-distortion around each lens optical axis: push samples outward
+    // toward the edges so the pincushion distortion of real viewer lenses straightens the image
+    // and keeps text crisp. Normalise by the farthest-corner radius and distortion factor so the
+    // warped coordinates stay inside the eye texture (no black corners) and fill the viewport.
+    vec2 rel = vec2(p.x - lensCenter, p.y);
+    vec2 q = vec2(rel.x * uAspect, rel.y);
+    float farX = 1.0 + abs(lensCenter);
+    float cornerR2 = uAspect * uAspect * farX * farX + 1.0;
+    float r2 = dot(q, q) / cornerR2;
+    float d = 1.0 + uK1 * r2 + uK2 * r2 * r2;
+    float dMax = 1.0 + uK1 + uK2;
+    vec2 warpedRel = rel * (d / dMax);
+    vec2 uv = (vec2(warpedRel.x + lensCenter, warpedRel.y)) * 0.5 + 0.5;
     if (uv.x < 0.0 || uv.x > 1.0 || uv.y < 0.0 || uv.y > 1.0) return vec3(0.0);
     return texture2D(tex, uv).rgb;
   }
@@ -263,9 +271,13 @@ const DISTORTION_FRAGMENT = /* glsl */ `
     bool rightEye = vUv.x >= 0.5;
     vec2 e = vec2(fract(vUv.x * 2.0), vUv.y);
     vec2 p = e * 2.0 - 1.0;
-    vec3 col = rightEye ? sampleEye(uTexR, p) : sampleEye(uTexL, p);
+    // Lens optical centres sit slightly inward from the centre of each screen half (by
+    // inter-lens distance vs. physical screen width); mirror the left offset for the right eye.
+    float lensCenter = rightEye ? -uLensOffset : uLensOffset;
+    vec3 col = rightEye ? sampleEye(uTexR, p, lensCenter) : sampleEye(uTexL, p, lensCenter);
 
-    vec2 q = vec2(p.x * uAspect, p.y);
+    vec2 rel = vec2(p.x - lensCenter, p.y);
+    vec2 q = vec2(rel.x * uAspect, rel.y);
     float r = length(q);
     float vig = 1.0 - smoothstep(0.72, 1.52, r) * 0.78;
     col *= mix(1.0, vig, uVignette);
@@ -1078,6 +1090,7 @@ function ensureVrResources() {
         uAspect: { value: 1 },
         uK1: { value: 0.2 },
         uK2: { value: 0.14 },
+        uLensOffset: { value: 0 },
         uVignette: { value: 1 },
         uGap: { value: 0.0016 },
       },
@@ -1210,6 +1223,33 @@ function disposeVrResources() {
   vrState.dwellStart = 0;
 }
 
+/** Horizontal lens-centre offset from the middle of each half-screen, in NDC [-1, 1]. */
+function vrLensOffset(): number {
+  const width = state.vrSettings.screenWidthMm;
+  const ild = state.vrSettings.ipdMm;
+  if (!(width > 0) || !(ild > 0)) return 0;
+  // Physical lens centres are inter-lens distance apart, while the split screen halves are
+  // physically wider (screen width / 2 apart). Normalised to half-width and mapped to NDC.
+  return clamp(1 - (2 * ild) / width, -0.6, 0.85);
+}
+
+/**
+ * Configure one eye camera. The projection principal point is shifted horizontally so the view
+ * straight ahead lands on the viewer's lens optical centre (inward for the left eye, mirrored for
+ * the right) rather than the centre of each screen half.
+ */
+function applyVrEyeProjection(cam: THREE.PerspectiveCamera, side: number) {
+  cam.fov = clamp(state.vrSettings.fovDeg, 40, 115);
+  cam.aspect = vrEyeAspect;
+  cam.near = 0.05;
+  cam.far = 500;
+  cam.updateProjectionMatrix();
+  const lensOffset = vrLensOffset();
+  // side = -1 for left, +1 for right; lens centre is -side * offset; clip-space shift is the negative.
+  cam.projectionMatrix.elements[8] = side * lensOffset;
+  cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
+}
+
 function resizeVrTargets() {
   if (!renderer || !vrRT_L || !vrRT_R) return;
   const bw = Math.max(2, renderer.domElement.width);
@@ -1223,13 +1263,8 @@ function resizeVrTargets() {
     vrTargetsH = eh;
   }
   vrEyeAspect = ew / eh;
-  const fov = state.vrSettings.fovDeg;
-  for (const cam of [vrEyeL, vrEyeR]) {
-    if (!cam) continue;
-    cam.fov = fov;
-    cam.aspect = vrEyeAspect;
-    cam.updateProjectionMatrix();
-  }
+  if (vrEyeL) applyVrEyeProjection(vrEyeL, -1);
+  if (vrEyeR) applyVrEyeProjection(vrEyeR, 1);
 }
 
 function enterVRLocal() {
@@ -1504,7 +1539,6 @@ function renderVrFrame() {
   ) {
     return;
   }
-  const fov = clamp(state.vrSettings.fovDeg, 40, 115);
   const ipd = state.vrSettings.ipdMm / 1000;
   _vrRight.set(1, 0, 0).applyQuaternion(camera.quaternion);
 
@@ -1512,26 +1546,22 @@ function renderVrFrame() {
     [vrEyeL, -1],
     [vrEyeR, 1],
   ] as [THREE.PerspectiveCamera, number][]) {
-    eyeCam.fov = fov;
-    eyeCam.aspect = vrEyeAspect;
-    eyeCam.near = 0.05;
-    eyeCam.far = 500;
+    applyVrEyeProjection(eyeCam, side);
     eyeCam.position.copy(camera.position).addScaledVector(_vrRight, (side * ipd) / 2);
     eyeCam.quaternion.copy(camera.quaternion);
-    eyeCam.updateProjectionMatrix();
     eyeCam.updateMatrixWorld(true);
   }
 
   renderer.autoClear = false;
   renderer.setClearColor(state.arActive ? 0x000000 : 0x02030a, 1);
 
-  const drawEye = (target: THREE.WebGLRenderTarget, eyeCam: THREE.PerspectiveCamera) => {
+  const drawEye = (target: THREE.WebGLRenderTarget, eyeCam: THREE.PerspectiveCamera, eyeLensCenter: number) => {
     renderer!.setRenderTarget(target);
     renderer!.clear(true, true, true);
     if (state.arActive && arScene && arCamera && arPlane) {
       // Pass the live rear-camera feed through into each eye before the sky overlay, so it gets
       // the same Cardboard lens pre-distortion and stereo viewport as the rest of the scene.
-      updateArLayout(vrEyeAspect);
+      updateArLayout(vrEyeAspect, eyeLensCenter);
       renderer!.render(arScene, arCamera);
       renderer!.clearDepth();
     }
@@ -1544,8 +1574,9 @@ function renderVrFrame() {
       renderer!.render(vrHudScene, eyeCam);
     }
   };
-  drawEye(vrRT_L, vrEyeL);
-  drawEye(vrRT_R, vrEyeR);
+  const lensOffset = vrLensOffset();
+  drawEye(vrRT_L, vrEyeL, lensOffset);
+  drawEye(vrRT_R, vrEyeR, -lensOffset);
 
   renderer.setRenderTarget(null);
   renderer.clear(true, true, true);
@@ -1555,8 +1586,10 @@ function renderVrFrame() {
   u.uTexR.value = vrRT_R.texture;
   u.uAspect.value = vrEyeAspect;
   const d = clamp(state.vrSettings.distortion, 0, 0.9);
+  // Google Cardboard v2 viewer profile ratio (k1 ≈ 0.34, k2 ≈ 0.55 at 100%).
   u.uK1.value = d * 0.34;
-  u.uK2.value = d * 0.22;
+  u.uK2.value = d * 0.55;
+  u.uLensOffset.value = vrLensOffset();
   u.uVignette.value = 1;
   u.uGap.value = 0.0016;
   renderer.render(vrDistortionScene, vrDistortionCam);
@@ -1948,7 +1981,7 @@ function disposeArResources() {
   arVideo = null;
 }
 
-function updateArLayout(viewportAspect?: number) {
+function updateArLayout(viewportAspect?: number, lensCenter = 0) {
   if (!arPlane || !arCamera) return;
   const aspect = viewportAspect ?? width / Math.max(height, 1);
   arCamera.left = -aspect;
@@ -1960,11 +1993,22 @@ function updateArLayout(viewportAspect?: number) {
   const vh = arVideo?.videoHeight || 0;
   const vAspect = vw > 0 && vh > 0 ? vw / vh : aspect;
   // object-fit: cover inside the orthographic viewport (2*aspect wide, 2 tall).
+  let coverW: number;
+  let coverH: number;
   if (vAspect > aspect) {
-    arPlane.scale.set(2 * vAspect, 2, 1);
+    coverW = 2 * vAspect;
+    coverH = 2;
   } else {
-    arPlane.scale.set(2 * aspect, (2 * aspect) / Math.max(vAspect, 0.01), 1);
+    coverW = 2 * aspect;
+    coverH = (2 * aspect) / Math.max(vAspect, 0.01);
   }
+  // In VR, keep the video's optical centre on the eye's lens axis while still covering the
+  // whole source viewport (scale up slightly so there is no gap on the outer edge).
+  const shift = lensCenter * aspect;
+  const neededW = 2 * (aspect + Math.abs(shift));
+  const coverScale = Math.max(1, neededW / Math.max(coverW, 0.001));
+  arPlane.scale.set(coverW * coverScale, coverH * coverScale, 1);
+  arPlane.position.x = shift;
 }
 
 function setupArResources() {
@@ -2000,7 +2044,9 @@ function resize() {
   if (!wrap || !renderer) return;
   width = Math.max(wrap.clientWidth || window.innerWidth, 1);
   height = Math.max(wrap.clientHeight || window.innerHeight, 1);
-  pixelRatio = Math.min(window.devicePixelRatio || 1, 2);
+  // VR splits the canvas between two eyes, so preserve native high-DPI resolution for sharp
+  // labels, cards and stars; normal view stays capped at 2x for performance.
+  pixelRatio = Math.min(window.devicePixelRatio || 1, state.vrActive ? 3 : 2);
   renderer.setPixelRatio(pixelRatio);
   renderer.setSize(width, height, false);
   if (state.vrActive) {

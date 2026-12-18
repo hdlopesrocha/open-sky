@@ -168,9 +168,13 @@ full-screen **side-by-side stereoscopic Cardboard view**:
 
 - **Two eyes, true stereo** — the shared Three.js scene renders into per-eye WebGL render targets with
   cameras offset by your IPD (default 63.5 mm) and a 90° per-eye field of view.
-- **Lens pre-distortion** — a fullscreen GLSL pass applies pincushion pre-warp (radial K1/K2), colour-space
-  conversion and soft vignette so real Cardboard lenses straighten the image. IPD, lens FOV (65–105°) and
-  lens distortion are live sliders in **Calibrate**, persisted in `localStorage`.
+- **Lens pre-distortion** — a fullscreen GLSL pass applies Cardboard barrel pre-warp around each
+  lens optical centre (radial K1/K2, normalised to the eye corner so it fills the viewport without
+  black corners), colour-space conversion and soft vignette so real pincushion Cardboard lenses
+  straighten the image and text stays sharp. Each eye renders at native high-DPI resolution.
+  Eye/lens spacing, lens FOV (65–105°), lens distortion and phone screen width are live sliders in
+  **Calibrate**, persisted in `localStorage`; the per-eye projection principal point is shifted to
+  match the lens centres so stereo pairs fuse cleanly instead of forcing the eyes to diverge.
 - **Head tracking** — gyroscope + compass via `deviceorientationabsolute` / `deviceorientation`
   (+ `webkitCompassHeading` on iOS). If no motion data is available (desktop preview, insecure context,
   permission denied), the VR view falls back to dragging / arrow keys so it can still be demonstrated.

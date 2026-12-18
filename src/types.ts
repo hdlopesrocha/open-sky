@@ -210,10 +210,12 @@ export interface Toast {
 
 /** Tunable Cardboard-style VR profile (persisted in localStorage). */
 export interface VrSettings {
-  /** Interpupillary distance in millimetres (52–76). */
+  /** Interpupillary / inter-lens distance in millimetres (52–76). */
   ipdMm: number;
   /** Vertical field of view per eye in degrees (65–105). */
   fovDeg: number;
   /** Lens pre-distortion strength 0–0.9 (controls radial K1/K2). */
   distortion: number;
+  /** Physical landscape screen width in millimetres (100–200), used to align each eye with its lens. */
+  screenWidthMm: number;
 }

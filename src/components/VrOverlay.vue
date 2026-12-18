@@ -91,9 +91,20 @@
             @input="onSetting('distortion', $event)"
           />
         </label>
+        <label class="vr-range">
+          <span class="vr-range__top"><span>Phone screen width</span><b>{{ Math.round(state.vrSettings.screenWidthMm) }} mm</b></span>
+          <input
+            type="range"
+            min="100"
+            max="200"
+            step="1"
+            :value="state.vrSettings.screenWidthMm"
+            @input="onSetting('screenWidthMm', $event)"
+          />
+        </label>
 
         <div class="vr-settings__foot">
-          <p>Typical Cardboard v2 viewers use ~63 mm IPD and 90–100° lenses. Tune until stars stay crisp toward the edges.</p>
+          <p>Typical Cardboard v2 viewers use ~64 mm lens spacing and 90–100° lenses. Tune screen width until each eye sees one crisp image, and distortion until stars stay sharp toward the edges.</p>
           <button class="vr-reset" type="button" @click="store.resetVrSettings()">
             <RotateCcw :size="12" :stroke-width="1.9" />
             Reset
@@ -185,7 +196,8 @@ onBeforeUnmount(() => {
 }
 .vr-overlay.is-idle .vr-bar,
 .vr-overlay.is-idle .vr-hint {
-  opacity: 0.2;
+  opacity: 0;
+  pointer-events: none;
 }
 .vr-bar {
   position: absolute;
