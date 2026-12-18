@@ -11,6 +11,14 @@ matching `## [version]` section by the GitHub Release workflow.
 Changes queued for the next release go here. Add the new version section with its
 release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+## [1.1.0] - 2026-12-18
+
+### Added
+
+- AR camera passthrough now works inside Cardboard VR: AR stays active when entering VR, can be
+  toggled from the VR bar, and the live camera feed is passed through both stereo eyes with lens
+  pre-distortion behind the sky overlay.
+
 ## [1.0.1] - 2026-12-16
 
 ### Changed
@@ -51,6 +59,7 @@ release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md
   display rotation roll so the horizon stays level at 90° and 270°.
 - Motion/AR camera stream lifecycle and permissions on the web and Android bridges.
 
-## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.1...HEAD
+## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.0...HEAD
+[1.1.0]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.1...v1.1.0
 [1.0.1]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.1
 [1.0.0]: https://github.com/hdlopesrocha/open-sky/releases/tag/v1.0.0
