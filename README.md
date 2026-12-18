@@ -143,8 +143,10 @@ live sky on the rear camera feed:
   bodies, satellites, constellation figures, orbit tracks, labels and the HUD remain anchored to
   their true alt/az directions, so labels line up with what the camera sees.
 - **Toggle / lifecycle** — tap AR again to exit; the camera stream and its off-screen `<video>` are
-  released immediately, and on tab hide / unmount too. Entering VR exits AR and vice versa. The dark
-  vignette overlay is disabled in AR mode so the camera pass-through stays clean.
+  released immediately, and on tab hide / unmount too. AR stays active when entering VR and can be
+  toggled from the VR bar: the live camera feed is rendered behind the sky in **both stereo eyes** with
+  the same Cardboard lens pre-distortion as the scene. Exiting VR keeps AR running if it was on. The
+  dark vignette overlay is disabled in AR mode so the camera pass-through stays clean.
 - **Permissions & errors** — camera denial, missing camera, or an insecure (plain HTTP LAN) origin
   produce clear toasts and a status-aware button tooltip; retry by tapping AR again. On the web the
   page must be served over **HTTPS** (or `localhost`).
@@ -172,6 +174,10 @@ full-screen **side-by-side stereoscopic Cardboard view**:
 - **Head tracking** — gyroscope + compass via `deviceorientationabsolute` / `deviceorientation`
   (+ `webkitCompassHeading` on iOS). If no motion data is available (desktop preview, insecure context,
   permission denied), the VR view falls back to dragging / arrow keys so it can still be demonstrated.
+- **AR passthrough in VR** — the **AR** button in the VR bar starts or stops the rear-camera feed without
+  leaving VR. When AR is on, the final star map and star points are hidden and the camera video is drawn
+  into each eye's render target before the sky overlay, so it receives stereo lens pre-distortion too.
+  Entering VR while AR is already active keeps the camera running.
 - **Labels in stereo** — the DOM label layer is replaced by ~140 in-world `THREE.Sprite` billboards drawn
   from canvas textures (bodies, bright stars, featured deep-sky objects, asteroids, stations, major
   constellations) with screen-space collision avoidance, rendered independently to each eye so they get
@@ -311,7 +317,8 @@ explore) → tap **AR** to overlay the sky on the live camera feed (allow camera
   `Enter`) flies to it. On phones the target is placed in the upper third so it stays visible above the
   bottom sheet. Objects below the horizon can still be selected, labelled, flown to and followed; the
   details panel notes "Below the horizon" without blocking interaction.
-- **AR** (dock camera button): live rear-camera passthrough with the sky overlaid — see the AR section above.
+- **AR** (dock camera button): live rear-camera passthrough with the sky overlaid; stays active in VR
+  (toggle it from the VR bar) so the camera passes through both stereo eyes — see the AR section above.
 - **VR** (dock glasses button): Cardboard stereo mode — see the VR section above.
 - **Follow** keeps a selected object centred as it moves, even below the horizon (essential for
   satellites). Dragging cancels follow.

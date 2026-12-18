@@ -5,7 +5,7 @@
         <span class="vr-bar__mark"><Glasses :size="16" :stroke-width="1.8" /></span>
         <div class="vr-bar__name">
           <strong>Open Sky <em>VR</em></strong>
-          <span>Cardboard stereo · side-by-side</span>
+          <span>{{ state.arActive ? 'Cardboard stereo · AR passthrough' : 'Cardboard stereo · side-by-side' }}</span>
         </div>
       </div>
 
@@ -15,6 +15,19 @@
       </div>
 
       <div class="vr-bar__actions">
+        <button
+          class="vr-btn vr-btn--ar"
+          :class="{ 'is-on': state.arActive, 'is-busy': state.arStatus === 'requesting' }"
+          type="button"
+          :aria-pressed="state.arActive"
+          :aria-label="state.arActive ? 'Exit AR camera passthrough' : 'Enter AR camera passthrough'"
+          :title="arTitle"
+          @click="store.toggleAR()"
+        >
+          <span v-if="state.arStatus === 'requesting'" class="mini-spinner" aria-hidden="true"></span>
+          <Camera v-else :size="15" :stroke-width="1.8" />
+          <span>{{ state.arActive ? 'AR on' : 'AR' }}</span>
+        </button>
         <button
           class="vr-btn"
           :class="{ 'is-on': settingsOpen }"
@@ -105,13 +118,23 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue';
-import { Glasses, LogOut, RotateCcw, SlidersHorizontal, Smartphone, X } from 'lucide-vue-next';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { Camera, Glasses, LogOut, RotateCcw, SlidersHorizontal, Smartphone, X } from 'lucide-vue-next';
 import { useSky } from '../store/sky';
 import type { VrSettings } from '../types';
 
 const store = useSky();
 const { state } = store;
+
+const arTitle = computed(() => {
+  if (state.arActive) return 'AR camera passthrough is on in VR — tap to exit AR';
+  if (state.arStatus === 'requesting') return 'Requesting camera access…';
+  if (state.arStatus === 'denied') return 'Camera permission was denied — tap to try again';
+  if (state.arStatus === 'insecure') return 'AR camera needs HTTPS — open the app over HTTPS';
+  if (state.arStatus === 'unsupported') return 'No usable camera found — tap to retry';
+  if (state.arStatus === 'error') return 'Camera unavailable — tap to retry';
+  return 'Pass the live rear-camera feed through behind the sky in both eyes';
+});
 
 const settingsOpen = ref(false);
 const idle = ref(false);
@@ -285,6 +308,21 @@ onBeforeUnmount(() => {
   border-color: rgba(255, 255, 255, 0.12);
   color: #fff;
 }
+.vr-btn--ar {
+  border-color: rgba(143, 210, 255, 0.22);
+  background: rgba(143, 210, 255, 0.07);
+  color: #bfe3ff;
+}
+.vr-btn--ar:hover,
+.vr-btn--ar.is-on {
+  background: linear-gradient(180deg, #c9e9ff, #8fcdf5);
+  border-color: rgba(210, 238, 255, 0.9);
+  color: #071522;
+}
+.vr-btn--ar.is-busy {
+  opacity: 0.75;
+  cursor: wait;
+}
 .vr-btn--exit {
   background: rgba(246, 193, 119, 0.12);
   border-color: rgba(246, 193, 119, 0.28);
@@ -294,6 +332,15 @@ onBeforeUnmount(() => {
   background: rgba(246, 193, 119, 0.22);
   border-color: rgba(246, 193, 119, 0.5);
   color: #fff2dc;
+}
+
+.mini-spinner {
+  width: 13px;
+  height: 13px;
+  border-radius: 50%;
+  border: 1.5px solid rgba(143, 210, 255, 0.28);
+  border-top-color: #bfe3ff;
+  animation: spin 0.8s linear infinite;
 }
 
 .vr-settings {

@@ -952,7 +952,6 @@ function requestBrowserVRComfort() {
 
 function enterVR() {
   if (state.phase !== 'sky' || state.vrActive) return;
-  if (state.arActive || state.arStatus === 'requesting') exitAR();
   state.vrPrevMode = state.mode;
   state.vrActive = true;
   state.vrTracking = false;
@@ -1069,7 +1068,6 @@ function stopArMedia() {
  */
 async function enterAR() {
   if (state.phase !== 'sky' || state.arActive || state.arStatus === 'requesting') return;
-  if (state.vrActive) exitVR();
   if (!navigator.mediaDevices?.getUserMedia) {
     const status: ArStatus = window.isSecureContext ? 'unsupported' : 'insecure';
     state.arStatus = status;

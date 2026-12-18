@@ -45,6 +45,7 @@
                 <strong>Cardboard VR</strong>
                 <p>
                   Tap <b>VR</b> in the dock for side-by-side stereo with Cardboard lens pre-distortion.
+                  Tap <b>AR</b> in the VR bar to pass the rear camera feed through behind the sky in both eyes.
                   Look at a label for about a second (or tap the screen / viewer button) to select it;
                   <kbd>Esc</kbd> on the web or <kbd>Back</kbd> on Android exits. Gyro + compass drives the view when
                   available; otherwise drag or arrow keys pan. Calibrate IPD, lens FOV and distortion in the

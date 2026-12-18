@@ -1523,11 +1523,18 @@ function renderVrFrame() {
   }
 
   renderer.autoClear = false;
-  renderer.setClearColor(0x02030a, 1);
+  renderer.setClearColor(state.arActive ? 0x000000 : 0x02030a, 1);
 
   const drawEye = (target: THREE.WebGLRenderTarget, eyeCam: THREE.PerspectiveCamera) => {
     renderer!.setRenderTarget(target);
     renderer!.clear(true, true, true);
+    if (state.arActive && arScene && arCamera && arPlane) {
+      // Pass the live rear-camera feed through into each eye before the sky overlay, so it gets
+      // the same Cardboard lens pre-distortion and stereo viewport as the rest of the scene.
+      updateArLayout(vrEyeAspect);
+      renderer!.render(arScene, arCamera);
+      renderer!.clearDepth();
+    }
     renderer!.render(scene, eyeCam);
     if (vrHudScene && vrHudRig) {
       vrHudRig.position.copy(eyeCam.position);
@@ -1877,7 +1884,8 @@ function animate(nowMs: number) {
 
   // AR passthrough: hide the opaque star map / star points and draw the live camera feed first,
   // then the full 3D sky overlay (bodies, satellites, constellation lines, labels) on top.
-  const arActive = state.arActive && !state.vrActive && !!arScene && !!arCamera && !!arPlane;
+  // This applies both in normal view and inside VR (the camera is rendered per eye in renderVrFrame).
+  const arActive = state.arActive && !!arScene && !!arCamera && !!arPlane;
   if (skyMeshRef) skyMeshRef.visible = !arActive;
   if (starPointsRef) starPointsRef.visible = !arActive;
 
@@ -1940,9 +1948,9 @@ function disposeArResources() {
   arVideo = null;
 }
 
-function updateArLayout() {
+function updateArLayout(viewportAspect?: number) {
   if (!arPlane || !arCamera) return;
-  const aspect = width / Math.max(height, 1);
+  const aspect = viewportAspect ?? width / Math.max(height, 1);
   arCamera.left = -aspect;
   arCamera.right = aspect;
   arCamera.top = 1;
