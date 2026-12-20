@@ -11,6 +11,15 @@ matching `## [version]` section by the GitHub Release workflow.
 Changes queued for the next release go here. Add the new version section with its
 release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md)).
 
+## [1.2.1] - 2026-12-20
+
+### Fixed
+
+- AR now enables compass/gyro motion tracking automatically when the camera starts (even if the
+  sky was opened in swipe mode) and locks the sky field of view to the rear camera's visible FOV
+  in both portrait and landscape, so the Sun, Moon, planets and labels line up with the live
+  camera feed.
+
 ## [1.2.0] - 2026-12-20
 
 ### Added
@@ -95,7 +104,8 @@ release date when preparing a release (see [docs/RELEASING.md](docs/RELEASING.md
   display rotation roll so the horizon stays level at 90° and 270°.
 - Motion/AR camera stream lifecycle and permissions on the web and Android bridges.
 
-## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.2.0...HEAD
+## [Unreleased]: https://github.com/hdlopesrocha/open-sky/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/hdlopesrocha/open-sky/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.1...v1.2.0
 [1.1.1]: https://github.com/hdlopesrocha/open-sky/compare/v1.1.0...v1.1.1
 [1.1.0]: https://github.com/hdlopesrocha/open-sky/compare/v1.0.1...v1.1.0
