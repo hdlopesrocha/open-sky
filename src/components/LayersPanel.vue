@@ -82,6 +82,7 @@
 import { computed } from 'vue';
 import {
   Clock,
+  Hexagon,
   Orbit,
   RefreshCw,
   RotateCw,
@@ -104,6 +105,8 @@ const layerDefs: { key: LayerKey; title: string; desc: string; icon: unknown }[]
   { key: 'deepSky', title: 'Deep-sky objects', desc: 'Messier galaxies, nebulae and clusters', icon: Sparkles },
   { key: 'satellites', title: 'Satellites', desc: 'ISS, Hubble and 250+ tracked objects in real time', icon: Satellite },
   { key: 'smallBodies', title: 'Asteroids', desc: 'Ceres, Vesta and near-Earth objects via JPL Horizons', icon: Orbit },
+  { key: 'orbits', title: 'Solar System orbits', desc: 'Mercury to Neptune, Pluto and the Moon', icon: Orbit },
+  { key: 'asteroidBelt', title: 'Asteroid belt', desc: 'Low-poly 3D rocks between Mars and Jupiter', icon: Hexagon },
   { key: 'ecliptic', title: 'Ecliptic', desc: "The Sun's annual path across the sky", icon: Route },
   { key: 'grid', title: 'Altitude grid', desc: 'Horizon coordinates every 15°', icon: Waypoints },
 ];

@@ -46,10 +46,12 @@
                 <p>
                   Tap <b>VR</b> in the dock for side-by-side stereo with Cardboard lens pre-distortion.
                   Tap <b>AR</b> in the VR bar to pass the rear camera feed through behind the sky in both eyes.
-                  Look at a label for about a second (or tap the screen / viewer button) to select it;
-                  <kbd>Esc</kbd> on the web or <kbd>Back</kbd> on Android exits. Gyro + compass drives the view when
-                  available; otherwise drag or arrow keys pan. Calibrate IPD, lens FOV and distortion in the
-                  overlay. The Android APK adds native rotation-vector sensors and an immersive landscape activity.
+                  Look at a label for about a second (or tap the screen / viewer button) to select it and
+                  show its orbit path and info card fixed to the object; stare at the card ×, tap the card,
+                  or press <kbd>Back</kbd>/<kbd>Esc</kbd> to close it, then <kbd>Back</kbd>/<kbd>Esc</kbd> again to
+                  exit VR. Gyro + compass drives the view when available; otherwise drag or arrow keys pan.
+                  Calibrate IPD, lens FOV, distortion and screen width in the overlay. The Android APK adds
+                  native rotation-vector sensors and an immersive landscape activity.
                 </p>
               </div>
             </div>

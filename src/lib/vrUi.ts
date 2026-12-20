@@ -27,6 +27,12 @@ export interface VrCardData {
   tagLive: boolean;
 }
 
+/** Canvas dimensions of the in-VR info card; shared with the world-anchored close button mesh. */
+export const VR_CARD_CANVAS = { width: 1024, height: 512 } as const;
+
+/** Close button geometry in card canvas pixels (top-right corner). */
+export const VR_CARD_CLOSE = { sizePx: 96, marginPx: 34 } as const;
+
 const FONT_SANS = "'Manrope Variable', Manrope, system-ui, sans-serif";
 const FONT_SERIF = "'Instrument Serif', Georgia, serif";
 const FONT_MONO = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace";
@@ -330,17 +336,11 @@ export function paintVrInfoCard(canvas: HTMLCanvasElement, data: VrCardData) {
   ctx.fillRect(0, 0, W, 7);
   ctx.restore();
 
-  // Eyebrow category
-  ctx.font = `650 27px ${FONT_MONO}`;
-  try {
-    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '3px';
-  } catch {
-    /* ignore */
-  }
-  ctx.fillStyle = data.accent;
-  ctx.fillText(data.category.toUpperCase(), 52, 74, W - 280);
+  // Keep the top-right corner clear for the world-anchored close button mesh.
+  const closeLeft = W - VR_CARD_CLOSE.marginPx - VR_CARD_CLOSE.sizePx;
+  const tagRight = closeLeft - 24;
 
-  // Status tag at top right
+  // Status tag at top right, left of the close button
   ctx.font = `600 22px ${FONT_MONO}`;
   try {
     (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '2px';
@@ -350,10 +350,21 @@ export function paintVrInfoCard(canvas: HTMLCanvasElement, data: VrCardData) {
   const tagW = ctx.measureText(data.tag).width;
   ctx.fillStyle = data.tagLive ? 'rgba(147,227,166,0.98)' : 'rgba(246,193,119,0.95)';
   ctx.beginPath();
-  ctx.arc(W - 58 - tagW - 20, 66, 7.5, 0, Math.PI * 2);
+  ctx.arc(tagRight - tagW - 20, 66, 7.5, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = data.tagLive ? 'rgba(196,236,211,0.95)' : 'rgba(248,220,178,0.92)';
-  ctx.fillText(data.tag, W - 58 - tagW, 74);
+  ctx.fillText(data.tag, tagRight - tagW, 74);
+
+  // Eyebrow category
+  ctx.font = `650 27px ${FONT_MONO}`;
+  try {
+    (ctx as CanvasRenderingContext2D & { letterSpacing?: string }).letterSpacing = '3px';
+  } catch {
+    /* ignore */
+  }
+  ctx.fillStyle = data.accent;
+  const categoryMaxW = Math.max(200, tagRight - tagW - 34 - 52);
+  ctx.fillText(data.category.toUpperCase(), 52, 74, categoryMaxW);
 
   // Title
   ctx.font = `400 96px ${FONT_SERIF}`;
@@ -363,7 +374,7 @@ export function paintVrInfoCard(canvas: HTMLCanvasElement, data: VrCardData) {
     /* ignore */
   }
   ctx.fillStyle = '#f8f3e9';
-  ctx.fillText(data.name, 46, 170, W - 92);
+  ctx.fillText(data.name, 46, 170, Math.max(260, tagRight - 46));
 
   // Subtitle
   ctx.font = `550 33px ${FONT_SANS}`;
@@ -426,5 +437,5 @@ export function paintVrInfoCard(canvas: HTMLCanvasElement, data: VrCardData) {
     /* ignore */
   }
   ctx.fillStyle = 'rgba(246,193,119,0.68)';
-  ctx.fillText('LOOK ELSEWHERE FOR 1 S TO SELECT ANOTHER  ·  BACK / ESC EXITS VR', 52, 482, W - 104);
+  ctx.fillText('STARE AT × OR TRIGGER TO CLOSE  ·  LOOK AT A LABEL TO SELECT', 52, 482, W - 104);
 }

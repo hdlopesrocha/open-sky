@@ -188,13 +188,16 @@ full-screen **side-by-side stereoscopic Cardboard view**:
   constellations) with screen-space collision avoidance, rendered independently to each eye so they get
   parallax and lens distortion.
 - **Gaze selection** — a head-locked reticle shows dwell progress at the centre of each eye. Look at any
-  labelled object for ~0.95 s to select it (short haptic tick on Android). A head-locked live **info card**
-  with title, category, alt/az, magnitude, distance, phase/range and a short description appears in both
-  eyes. Look elsewhere and dwell to choose a new target. Tap the screen, or press a viewer/volume trigger,
-  to select immediately.
+  labelled object for ~0.95 s to select it (short haptic tick on Android). A live **info card** with title,
+  category, alt/az, magnitude, distance, phase/range and a short description is anchored to the selected
+  object in the sky in both eyes, so it stays fixed to that object as you look around. Stare at the card's
+  **×** close button for ~0.95 s, or tap / press the viewer trigger while looking at the card, to dismiss
+  it; **Back** or **Esc** closes the card first and exits VR on the next press. Look elsewhere and dwell on
+  another label to choose a new target; tap the screen, or press a viewer/volume trigger, to select
+  immediately.
 - **Comfort** — entering VR requests fullscreen and landscape orientation lock (where the browser permits);
-  **Exit VR** button, `Esc`, or Android **Back** leaves VR and restores the normal HUD, field of view and
-  selection panel. A "rotate to landscape" hint appears in portrait.
+  **Exit VR** button, `Esc`, or Android **Back** closes an open info card first, then leaves VR and restores
+  the normal HUD, field of view and selection panel. A "rotate to landscape" hint appears in portrait.
 - **Works everywhere WebGL 2 works** — desktop, Android Chrome, iOS Safari. It is a self-contained
   Cardboard renderer, not a WebXR headset runtime; no WebXR browser flag or headset is required.
 
@@ -237,8 +240,9 @@ OpenSkyVR-debug.apk          local debug build (never attached to a release)
   `SENSOR_LANDSCAPE`, keeps the screen on and re-applies immersive sticky mode (edge-to-edge, hidden bars,
   display-cutout support). File/asset/sensor streaming pauses cleanly in `onPause`.
 - **Viewer buttons** — while in VR: **Volume Down**, **Enter / D-pad centre**, or gamepad **A** triggers the
-  VR selection (`__openSkyVRTrigger`); **Back** exits VR then closes overlays or exits the app; a short
-  vibration acknowledges selection (`VIBRATE`). Volume Up still adjusts volume.
+  VR selection (`__openSkyVRTrigger`), and closes an info card while looking at it; **Back** closes the
+  info card first, then exits VR and closes overlays or exits the app; a short vibration acknowledges
+  selection (`VIBRATE`). Volume Up still adjusts volume.
 - **Geolocation bridge** — WebView geolocation prompts are wired to Android runtime location permissions
   (fine or coarse); denial falls back to the web app's network-estimate chain.
 - **AR camera permission bridge** — `CAMERA` permission + runtime prompt flow for the bundled origin
@@ -295,8 +299,9 @@ as GitHub Actions secrets as described in [docs/RELEASING.md](docs/RELEASING.md)
 
 Typical device flow: launch **Open Sky VR** → allow location if prompted (or use network estimate / swipe
 explore) → tap **AR** to overlay the sky on the live camera feed (allow camera when prompted), or tap
-**VR** → rotate the phone into a Cardboard viewer → look around and dwell on a label to select → press
-**Back** or tap **Exit VR** to leave.
+**VR** → rotate the phone into a Cardboard viewer → look around and dwell on a label to select (its orbit
+path and object-anchored info card appear) → tap/trigger at the card or press **Back** to close it, then
+press **Back** or tap **Exit VR** to leave.
 
 ---
 
@@ -305,7 +310,8 @@ explore) → tap **AR** to overlay the sky on the live camera feed (allow camera
 | Layer | What you see | Source / live behaviour |
 | --- | --- | --- |
 | **360° star sphere** | Real all-sky map from 1.7 billion Gaia DR2 stars + Hipparcos-2 / Tycho-2, plus a crisp Hipparcos/HYG point layer to mag 6.0 | [NASA SVS Deep Star Maps 2020](https://svs.gsfc.nasa.gov/4851), 8K desktop / 6K phone / 4K low-memory texture, rotated for observer latitude, longitude and sidereal time |
-| **Sun, Moon, planets, Pluto** | Textured discs with true phase lighting, Saturn's rings, Sun corona; real magnitudes, distances, angular sizes | Computed on-device with [Astronomical Engine](https://github.com/cosinekitty/astronomy) (VSOP87 / ELP-2000); topocentric + refraction |
+| **Sun, Moon, planets, Pluto** | Textured discs with true phase lighting, Saturn's rings, Sun corona; real magnitudes, distances, angular sizes; selecting the Moon or a planet draws its full orbit projected on the sky as a solid line tinted to the body; the **Solar System orbits** layer overlays every planet, Moon and Pluto orbit at once | Computed on-device with [Astronomical Engine](https://github.com/cosinekitty/astronomy) (VSOP87 / ELP-2000); topocentric + refraction |
+| **Asteroid belt** | Toggleable **Asteroid belt** layer renders 760 low-poly 3D instanced rocks along the main belt between Mars and Jupiter, projected into their current sky directions with per-instance shape, rotation and colour variation | Deterministic Keplerian belt population (2.1–3.3 AU) propagated from the current date |
 | **Named stars** | 337 properly named stars (5,019 stars to mag 6.0 in the point layer) with labels, distances, spectral types, curated notes, aliases | HYG Database v4.1 (Hipparcos), J2000 precessed live to the horizon frame |
 | **Constellations** | All 88 IAU constellations: figures, large serif names, descriptions | d3-celestial line data |
 | **Deep-sky objects** | 110 Messier objects + Large & Small Magellanic Clouds: galaxies, nebulae, clusters with type-shaped markers, common names and notes | Messier catalogue via d3-celestial; curated descriptions/distances |
@@ -331,8 +337,9 @@ explore) → tap **AR** to overlay the sky on the live camera feed (allow camera
 - **VR** (dock glasses button): Cardboard stereo mode — see the VR section above.
 - **Follow** keeps a selected object centred as it moves, even below the horizon (essential for
   satellites). Dragging cancels follow.
-- **Layers panel:** star names, constellations, deep-sky objects, satellites, asteroids, ecliptic, altitude
-  grid, plus live-feed status and a manual refresh. Layers persist in `localStorage`.
+- **Layers panel:** star names, constellations, deep-sky objects, satellites, asteroids, solar-system
+  orbits (including Pluto and the Moon), the low-poly instanced asteroid belt, ecliptic, altitude grid,
+  plus live-feed status and a manual refresh. Layers persist in `localStorage`.
 - **Search** (`/`, `⌘K` / `Ctrl+K`): fuzzy-ish ranking across every indexed object, with group tabs, keyboard
   navigation and aliases (e.g. `Alpha Centauri`, `North Star`, moon names find their parent planet).
 - **Location modal:** GPS, network estimate (ipwho.is → GeoJS → ipapi.co), place search (Open-Meteo

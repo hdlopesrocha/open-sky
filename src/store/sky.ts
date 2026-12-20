@@ -126,6 +126,8 @@ const DEFAULT_LAYERS: Layers = {
   deepSky: true,
   satellites: true,
   smallBodies: true,
+  orbits: true,
+  asteroidBelt: false,
   ecliptic: false,
   grid: false,
 };

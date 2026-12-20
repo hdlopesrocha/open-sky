@@ -19,6 +19,8 @@ export type LayerKey =
   | 'deepSky'
   | 'satellites'
   | 'smallBodies'
+  | 'orbits'
+  | 'asteroidBelt'
   | 'ecliptic'
   | 'grid';
 

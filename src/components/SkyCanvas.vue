@@ -27,6 +27,9 @@ import {
   angleBetween,
   bodyVisualScale,
   clamp,
+  computeAsteroidBelt,
+  computeSolarOrbitEqj,
+  makeObserver,
   norm360,
   shortestAngle,
   skyBasis,
@@ -44,6 +47,8 @@ import {
   getVrCardData,
   makeVrLabelVisual,
   paintVrInfoCard,
+  VR_CARD_CANVAS,
+  VR_CARD_CLOSE,
   type VrLabelVisual,
 } from '../lib/vrUi';
 
@@ -229,6 +234,42 @@ const SAT_FRAGMENT = /* glsl */ `
   }
 `;
 
+
+const CLOSE_BUTTON_FRAGMENT = /* glsl */ `
+  uniform float uHover;
+  uniform float uProgress;
+  uniform vec3 uAccent;
+  varying vec2 vUv;
+  void main() {
+    vec2 p = vUv * 2.0 - 1.0;
+    float r = length(p);
+    float aa = 0.035;
+    float disc = 1.0 - smoothstep(0.78 - aa, 0.78 + aa, r);
+    float ring = smoothstep(0.82 - aa, 0.82 + aa, r) * (1.0 - smoothstep(0.94 - aa, 0.96 + aa, r));
+    float ang = atan(p.x, p.y);
+    float t = fract(ang / 6.2831853 + 1.0);
+    float arc = ring * step(t, uProgress);
+
+    // X glyph
+    float diag = min(abs(p.x - p.y), abs(p.x + p.y)) * 0.70710678;
+    float arm = max(abs(p.x), abs(p.y));
+    float glyph = (1.0 - smoothstep(0.085, 0.135, diag)) * (1.0 - smoothstep(0.26, 0.32, arm));
+
+    vec3 base = mix(vec3(0.055, 0.078, 0.14), vec3(0.20, 0.09, 0.035), uHover);
+    vec3 glyphCol = mix(vec3(0.80, 0.85, 0.93), vec3(1.0, 0.90, 0.70), uHover);
+    vec3 col = mix(base, glyphCol, glyph);
+
+    float rim = smoothstep(0.72 - aa, 0.72, r) * (1.0 - smoothstep(0.79, 0.79 + aa, r));
+    col = mix(col, mix(vec3(0.55, 0.62, 0.76), uAccent, uHover), rim * 0.65);
+
+    vec3 ringCol = mix(vec3(0.62, 0.68, 0.80), uAccent, clamp(uHover + step(0.001, uProgress), 0.0, 1.0));
+    col = mix(col, ringCol, ring * (0.32 + 0.25 * uHover));
+    col = mix(col, uAccent, arc * 0.95);
+
+    float alpha = clamp(disc * (0.92 + 0.08 * uHover) + ring * (0.5 + 0.35 * uHover) + arc * 0.85, 0.0, 1.0);
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
 
 const DISTORTION_VERTEX = /* glsl */ `
   varying vec2 vUv;
@@ -451,6 +492,52 @@ function buildStarGeometry(radius: number) {
   return geo;
 }
 
+function hashUnit(n: number) {
+  const s = Math.sin(n * 127.1 + 311.7) * 43758.5453;
+  return s - Math.floor(s);
+}
+
+/** Low-poly faceted rock (icosahedron with deterministic vertex jitter + baked face shading). */
+function buildLowPolyAsteroidGeometry() {
+  const base = new THREE.IcosahedronGeometry(1, 0);
+  const geo = base.index ? base.toNonIndexed() : base;
+  if (geo !== base) base.dispose();
+  const pos = geo.getAttribute('position') as THREE.BufferAttribute;
+  const v = new THREE.Vector3();
+  for (let i = 0; i < pos.count; i++) {
+    v.fromBufferAttribute(pos, i);
+    const jitter = 0.82 + hashUnit(v.x * 3.1 + v.y * 5.3 + v.z * 7.7) * 0.36;
+    pos.setXYZ(i, v.x * jitter, v.y * jitter, v.z * jitter);
+  }
+  pos.needsUpdate = true;
+
+  const colors = new Float32Array(pos.count * 3);
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const normal = new THREE.Vector3();
+  const light = new THREE.Vector3(0.45, 0.8, 0.55).normalize();
+  for (let i = 0; i < pos.count; i += 3) {
+    a.fromBufferAttribute(pos, i);
+    b.fromBufferAttribute(pos, i + 1);
+    c.fromBufferAttribute(pos, i + 2);
+    ab.subVectors(b, a);
+    ac.subVectors(c, a);
+    normal.crossVectors(ab, ac).normalize();
+    const brightness = 0.34 + 0.66 * Math.pow(Math.abs(normal.dot(light)), 0.85);
+    for (let k = 0; k < 3; k++) {
+      const idx = (i + k) * 3;
+      colors[idx] = brightness;
+      colors[idx + 1] = brightness;
+      colors[idx + 2] = brightness;
+    }
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  return geo;
+}
+
 // ---------------------------------------------------------------------------
 // Component state
 // ---------------------------------------------------------------------------
@@ -471,6 +558,11 @@ interface BodyUnit {
 const BODY_DISTANCE = 95;
 const SAT_DISTANCE = 93;
 const TRAIL_DISTANCE = 92;
+const SOLAR_ORBIT_RADIUS = 96.5;
+const SOLAR_ORBIT_SEGMENTS = 240;
+const ALL_SOLAR_ORBIT_SEGMENTS = 180;
+const ASTEROID_BELT_COUNT = 760;
+const ASTEROID_BELT_COLORS = ['#9a8b79', '#7d766d', '#a89884', '#6f675f', '#8f8378', '#b0a08b'];
 const BODY_GAIN: Record<string, number> = {
   sun: 1.18,
   moon: 1.12,
@@ -500,6 +592,14 @@ let satUniforms: { uPixelRatio: { value: number }; uColor: { value: THREE.Color 
 let satPositions: Float32Array;
 let orbitLine: THREE.Line;
 let orbitPositions: Float32Array;
+let solarOrbitLine: THREE.LineLoop;
+let solarOrbitPositions: Float32Array;
+let solarOrbitKey = '';
+let solarOrbitsGroup: THREE.Group | null = null;
+let solarOrbitLines: { id: string; line: THREE.LineLoop; positions: Float32Array }[] = [];
+let allSolarOrbitsKey = '';
+let asteroidBeltMesh: THREE.InstancedMesh | null = null;
+let asteroidBeltKey = '';
 let bodyUnits: BodyUnit[] = [];
 let sharedSphereGeo: THREE.SphereGeometry | null = null;
 let stopWatchers: WatchStopHandle[] = [];
@@ -566,8 +666,24 @@ interface VrLabelEntry {
 }
 
 const VR_LABEL_RADIUS = 94;
+const VR_CARD_RADIUS = 92;
+const VR_CARD_HEIGHT_DEG = 18.5;
+const VR_CARD_GAP_DEG = 3.5;
+const VR_CARD_CENTER_OFFSET_DEG = VR_CARD_GAP_DEG + VR_CARD_HEIGHT_DEG / 2;
+const VR_CARD_HEIGHT_WORLD = 2 * VR_CARD_RADIUS * Math.tan((VR_CARD_HEIGHT_DEG * D2R) / 2);
+const VR_CARD_WIDTH_WORLD = VR_CARD_HEIGHT_WORLD * 2;
+const VR_CARD_PX_SCALE = VR_CARD_HEIGHT_WORLD / VR_CARD_CANVAS.height;
+const VR_CARD_CLOSE_SIZE_WORLD = VR_CARD_CLOSE.sizePx * VR_CARD_PX_SCALE;
+const VR_CARD_CLOSE_HIT_WORLD = (VR_CARD_CLOSE.sizePx / 2 + 32) * VR_CARD_PX_SCALE;
+const VR_DWELL_MS = 950;
 const VR_BODY_SCALE = 2.35;
 const bodyRadii = new Map<string, number>();
+
+const vrCloseLocalPos = new THREE.Vector3(
+  VR_CARD_WIDTH_WORLD / 2 - (VR_CARD_CLOSE.marginPx + VR_CARD_CLOSE.sizePx / 2) * VR_CARD_PX_SCALE,
+  VR_CARD_HEIGHT_WORLD / 2 - (VR_CARD_CLOSE.marginPx + VR_CARD_CLOSE.sizePx / 2) * VR_CARD_PX_SCALE,
+  0.01,
+);
 
 let vrRT_L: THREE.WebGLRenderTarget | null = null;
 let vrRT_R: THREE.WebGLRenderTarget | null = null;
@@ -578,9 +694,16 @@ let vrDistortionCam: THREE.Camera | null = null;
 let vrDistortionMat: THREE.ShaderMaterial | null = null;
 let vrHudScene: THREE.Scene | null = null;
 let vrHudRig: THREE.Group | null = null;
+let vrCardGroup: THREE.Group | null = null;
 let vrInfoMesh: THREE.Mesh | null = null;
 let vrInfoCanvas: HTMLCanvasElement | null = null;
 let vrInfoTexture: THREE.CanvasTexture | null = null;
+let vrCloseButton: THREE.Mesh | null = null;
+let vrCloseUniforms: {
+  uHover: { value: number };
+  uProgress: { value: number };
+  uAccent: { value: THREE.Color };
+} | null = null;
 let vrInfoKey = '';
 let vrInfoPaintAt = 0;
 let vrReticleUniforms: { uProgress: { value: number }; uHover: { value: number }; uColor: { value: THREE.Color } } | null = null;
@@ -600,6 +723,9 @@ const vrState = {
   gazeId: null as string | null,
   dwellStart: 0,
   dwellFiredId: null as string | null,
+  closeGazed: false,
+  closeDwellStart: 0,
+  closeDwellFired: false,
   lastTriggerNonce: 0,
 };
 
@@ -634,6 +760,7 @@ const _vrUp = new THREE.Vector3();
 const _vrRight = new THREE.Vector3();
 const _vrA = new THREE.Vector3();
 const _vrB = new THREE.Vector3();
+const _vrCardCamPos = new THREE.Vector3();
 
 // ---------------------------------------------------------------------------
 // Setup
@@ -860,6 +987,26 @@ function buildScene() {
   orbitLine.visible = false;
   orbitLine.renderOrder = 2;
   scene.add(orbitLine);
+
+  // Selected planet / Moon orbit, drawn in EQJ sky-rig coordinates so it turns with the stars.
+  solarOrbitPositions = new Float32Array(SOLAR_ORBIT_SEGMENTS * 3);
+  const solarOrbitGeo = new THREE.BufferGeometry();
+  solarOrbitGeo.setAttribute('position', new THREE.BufferAttribute(solarOrbitPositions, 3));
+  solarOrbitGeo.setDrawRange(0, 0);
+  solarOrbitLine = new THREE.LineLoop(
+    solarOrbitGeo,
+    new THREE.LineBasicMaterial({
+      color: 0xf6c177,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    }),
+  );
+  solarOrbitLine.frustumCulled = false;
+  solarOrbitLine.visible = false;
+  solarOrbitLine.renderOrder = 2;
+  skyRig.add(solarOrbitLine);
 
   // ---- Solar System bodies ----
   sharedSphereGeo = new THREE.SphereGeometry(1, 64, 48);
@@ -1111,29 +1258,6 @@ function ensureVrResources() {
     vrHudRig = new THREE.Group();
     vrHudScene.add(vrHudRig);
 
-    vrInfoCanvas = document.createElement('canvas');
-    vrInfoCanvas.width = 1024;
-    vrInfoCanvas.height = 512;
-    vrInfoTexture = new THREE.CanvasTexture(vrInfoCanvas);
-    vrInfoTexture.colorSpace = THREE.SRGBColorSpace;
-    vrInfoTexture.minFilter = THREE.LinearFilter;
-    vrInfoTexture.magFilter = THREE.LinearFilter;
-    vrInfoTexture.generateMipmaps = false;
-    const infoMat = new THREE.MeshBasicMaterial({
-      map: vrInfoTexture,
-      transparent: true,
-      depthTest: false,
-      depthWrite: false,
-      toneMapped: false,
-    });
-    vrInfoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), infoMat);
-    vrInfoMesh.position.set(0, -0.75, -2.25);
-    vrInfoMesh.scale.set(1.92, 0.96, 1);
-    vrInfoMesh.renderOrder = 20;
-    vrInfoMesh.visible = false;
-    vrInfoMesh.frustumCulled = false;
-    vrHudRig.add(vrInfoMesh);
-
     const reticleMat = new THREE.ShaderMaterial({
       uniforms: {
         uProgress: { value: 0 },
@@ -1159,9 +1283,63 @@ function ensureVrResources() {
     vrHudRig.add(reticle);
   }
 
+  if (!vrCardGroup) {
+    // Object-anchored info card + close button live in the sky scene so they stay fixed to the
+    // selected object in both stereo eyes instead of following the viewer's head.
+    vrCardGroup = new THREE.Group();
+    vrCardGroup.name = 'vr-info-card';
+    vrCardGroup.visible = false;
+    scene.add(vrCardGroup);
+
+    vrInfoCanvas = document.createElement('canvas');
+    vrInfoCanvas.width = VR_CARD_CANVAS.width;
+    vrInfoCanvas.height = VR_CARD_CANVAS.height;
+    vrInfoTexture = new THREE.CanvasTexture(vrInfoCanvas);
+    vrInfoTexture.colorSpace = THREE.SRGBColorSpace;
+    vrInfoTexture.minFilter = THREE.LinearFilter;
+    vrInfoTexture.magFilter = THREE.LinearFilter;
+    vrInfoTexture.generateMipmaps = false;
+    const infoMat = new THREE.MeshBasicMaterial({
+      map: vrInfoTexture,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      toneMapped: false,
+    });
+    vrInfoMesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), infoMat);
+    vrInfoMesh.scale.set(VR_CARD_WIDTH_WORLD, VR_CARD_HEIGHT_WORLD, 1);
+    vrInfoMesh.renderOrder = 20;
+    vrInfoMesh.frustumCulled = false;
+    vrCardGroup.add(vrInfoMesh);
+
+    const closeMat = new THREE.ShaderMaterial({
+      uniforms: {
+        uHover: { value: 0 },
+        uProgress: { value: 0 },
+        uAccent: { value: new THREE.Color('#ffc878') },
+      },
+      vertexShader: RETICLE_VERTEX,
+      fragmentShader: CLOSE_BUTTON_FRAGMENT,
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+    });
+    vrCloseUniforms = closeMat.uniforms as {
+      uHover: { value: number };
+      uProgress: { value: number };
+      uAccent: { value: THREE.Color };
+    };
+    vrCloseButton = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), closeMat);
+    vrCloseButton.position.copy(vrCloseLocalPos);
+    vrCloseButton.scale.setScalar(VR_CARD_CLOSE_SIZE_WORLD);
+    vrCloseButton.renderOrder = 21;
+    vrCloseButton.frustumCulled = false;
+    vrCardGroup.add(vrCloseButton);
+  }
+
   resizeVrTargets();
   vrInfoKey = '';
-  if (vrInfoMesh) vrInfoMesh.visible = false;
+  if (vrCardGroup) vrCardGroup.visible = false;
 }
 
 function disposeVrResources() {
@@ -1209,10 +1387,23 @@ function disposeVrResources() {
       else m?.dispose();
     });
   }
+  if (vrCardGroup) {
+    vrCardGroup.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const m = mesh.material as THREE.Material | THREE.Material[] | undefined;
+      if (Array.isArray(m)) m.forEach((x) => x.dispose());
+      else m?.dispose();
+    });
+    scene?.remove(vrCardGroup);
+  }
   vrInfoTexture?.dispose();
   vrInfoTexture = null;
   vrInfoCanvas = null;
   vrInfoMesh = null;
+  vrCloseButton = null;
+  vrCloseUniforms = null;
+  vrCardGroup = null;
   vrHudScene = null;
   vrHudRig = null;
   vrReticleUniforms = null;
@@ -1221,6 +1412,9 @@ function disposeVrResources() {
   vrState.gazeId = null;
   vrState.dwellFiredId = null;
   vrState.dwellStart = 0;
+  vrState.closeGazed = false;
+  vrState.closeDwellFired = false;
+  vrState.closeDwellStart = 0;
 }
 
 /** Horizontal lens-centre offset from the middle of each half-screen, in NDC [-1, 1]. */
@@ -1275,6 +1469,9 @@ function enterVRLocal() {
   vrState.gazeId = null;
   vrState.dwellFiredId = null;
   vrState.dwellStart = 0;
+  vrState.closeGazed = false;
+  vrState.closeDwellFired = false;
+  vrState.closeDwellStart = 0;
   vrState.lastTriggerNonce = state.vrTriggerNonce;
   vrTrackingReported = false;
   fly = null;
@@ -1429,7 +1626,27 @@ function updateVrLabels(cameraQ: THREE.Quaternion, nowMs: number) {
   if (extra && extra !== selectedEntry) tryPlace(extra, false);
 }
 
+/** True when the reticle is over the card's close button (card-local screen-space hit test). */
+function isVrCloseGazed(): boolean {
+  if (!vrCardGroup?.visible || !vrCloseButton) return false;
+  if (_vrCardCamPos.z > -1) return false;
+  const dx = _vrCardCamPos.x + vrCloseLocalPos.x;
+  const dy = _vrCardCamPos.y + vrCloseLocalPos.y;
+  return Math.hypot(dx, dy) <= VR_CARD_CLOSE_HIT_WORLD;
+}
+
+/** True when the reticle is over the info card body, blocking label selection behind it. */
+function isVrCardGazed(): boolean {
+  if (!vrCardGroup?.visible) return false;
+  if (_vrCardCamPos.z > -1) return false;
+  return (
+    Math.abs(_vrCardCamPos.x) <= VR_CARD_WIDTH_WORLD / 2 &&
+    Math.abs(_vrCardCamPos.y) <= VR_CARD_HEIGHT_WORLD / 2
+  );
+}
+
 function findVrGazeTarget(): VrLabelEntry | null {
+  if (isVrCloseGazed() || isVrCardGazed()) return null;
   const map = store.objectMap.value;
   _vrFwd.set(0, 0, -1).applyQuaternion(camera.quaternion);
   let best: VrLabelEntry | null = null;
@@ -1461,9 +1678,25 @@ function findVrGazeTarget(): VrLabelEntry | null {
   return best;
 }
 
+function closeVrCard() {
+  if (vrCardGroup) vrCardGroup.visible = false;
+  vrState.closeGazed = false;
+  vrState.closeDwellFired = false;
+  vrState.closeDwellStart = 0;
+  vrState.gazeId = null;
+  vrState.dwellFiredId = null;
+  store.closePanel();
+  nativeCall('haptic');
+}
+
 function handleVrTapSelect() {
   if (!state.vrActive) return;
   const now = performance.now();
+  if (isVrCloseGazed() || isVrCardGazed()) {
+    vrState.dwellStart = now;
+    closeVrCard();
+    return;
+  }
   const target = findVrGazeTarget();
   const id = target?.id ?? vrState.gazeId;
   if (!id) return;
@@ -1481,6 +1714,47 @@ function updateVrGaze(nowMs: number) {
     vrState.lastTriggerNonce = state.vrTriggerNonce;
     handleVrTapSelect();
   }
+
+  const closeHover = isVrCloseGazed();
+  let closeProgress = 0;
+  if (closeHover) {
+    if (!vrState.closeGazed) {
+      vrState.closeGazed = true;
+      vrState.closeDwellStart = nowMs;
+      vrState.closeDwellFired = false;
+    }
+    if (vrState.gazeId !== null) {
+      vrState.gazeId = null;
+      vrState.dwellFiredId = null;
+      vrState.dwellStart = nowMs;
+    }
+    if (vrState.closeDwellFired) {
+      closeProgress = 1;
+    } else {
+      closeProgress = clamp((nowMs - vrState.closeDwellStart) / VR_DWELL_MS, 0, 1);
+      if (closeProgress >= 1) {
+        vrState.closeDwellFired = true;
+        closeVrCard();
+      }
+    }
+  } else if (vrState.closeGazed) {
+    vrState.closeGazed = false;
+    vrState.closeDwellFired = false;
+    vrState.closeDwellStart = 0;
+  }
+
+  if (vrCloseUniforms) {
+    vrCloseUniforms.uHover.value = closeHover ? 1 : 0;
+    vrCloseUniforms.uProgress.value = closeProgress;
+  }
+  if (closeHover) {
+    if (vrReticleUniforms) {
+      vrReticleUniforms.uHover.value = 1;
+      vrReticleUniforms.uProgress.value = closeProgress;
+    }
+    return;
+  }
+
   const target = findVrGazeTarget();
   const id = target?.id ?? null;
   if (id !== vrState.gazeId) {
@@ -1493,7 +1767,7 @@ function updateVrGaze(nowMs: number) {
     if (vrState.dwellFiredId === id) {
       progress = 1;
     } else {
-      progress = clamp((nowMs - vrState.dwellStart) / 950, 0, 1);
+      progress = clamp((nowMs - vrState.dwellStart) / VR_DWELL_MS, 0, 1);
       if (progress >= 1) {
         vrState.dwellFiredId = id;
         store.selectObject(id);
@@ -1508,14 +1782,33 @@ function updateVrGaze(nowMs: number) {
 }
 
 function updateVrInfo(nowMs: number) {
-  if (!vrInfoMesh || !vrInfoCanvas || !vrInfoTexture) return;
+  if (!vrCardGroup || !vrInfoMesh || !vrInfoCanvas || !vrInfoTexture) return;
   const sel = store.selectedObject.value;
   if (!sel) {
-    vrInfoMesh.visible = false;
+    vrCardGroup.visible = false;
     vrInfoKey = '';
     return;
   }
-  vrInfoMesh.visible = true;
+
+  // Anchor the card on the sky sphere just below the selected object (in fixed horizon-up
+  // coordinates, independent of head orientation) and billboard it to the viewer.
+  _vrA.set(sel.dir[0], sel.dir[1], sel.dir[2]).normalize();
+  _vrUp.set(0, 1, 0);
+  _vrB.copy(_vrUp).addScaledVector(_vrA, -_vrUp.dot(_vrA));
+  if (_vrB.lengthSq() < 1e-4) {
+    // Object at the zenith or nadir: pick a fixed tangent direction in the sky.
+    _vrB.set(0, 0, -1).addScaledVector(_vrA, _vrA.z);
+  }
+  _vrB.normalize();
+  const theta = VR_CARD_CENTER_OFFSET_DEG * D2R;
+  _vrA.multiplyScalar(Math.cos(theta)).addScaledVector(_vrB, -Math.sin(theta)).normalize();
+  vrCardGroup.position.copy(_vrA).multiplyScalar(VR_CARD_RADIUS);
+  vrCardGroup.quaternion.copy(camera.quaternion);
+  vrCardGroup.visible = true;
+  vrCardGroup.updateMatrixWorld(true);
+  _vrCamInv.copy(camera.quaternion).invert();
+  _vrCardCamPos.copy(vrCardGroup.position).sub(camera.position).applyQuaternion(_vrCamInv);
+
   const key = `${sel.id}|${sel.alt.toFixed(1)}|${sel.az.toFixed(0)}|${sel.mag?.toFixed(2) ?? ''}|${sel.distanceAu?.toFixed(2) ?? ''}|${sel.meta?.phaseName ?? ''}`;
   if (key !== vrInfoKey || nowMs - vrInfoPaintAt > 3500) {
     vrInfoKey = key;
@@ -1673,6 +1966,166 @@ function updateOrbitTrail() {
   attr.needsUpdate = true;
   orbitLine.geometry.setDrawRange(0, count);
   orbitLine.visible = count > 1 && state.phase === 'sky';
+}
+
+function updateSolarOrbit() {
+  if (!solarOrbitLine) return;
+  const sel = store.selectedObject.value;
+  if (!sel || sel.group !== 'solar' || sel.id === 'sun' || state.phase !== 'sky') {
+    solarOrbitLine.visible = false;
+    solarOrbitKey = '';
+    return;
+  }
+  const loc = state.location;
+  // Orbit shape and observer parallax change slowly; refresh at most every 10 minutes.
+  const timeBucket = Math.floor(Date.now() / 600000);
+  const key = `${sel.id}|${loc.lat.toFixed(2)}|${loc.lon.toFixed(2)}|${timeBucket}`;
+  if (key === solarOrbitKey) {
+    solarOrbitLine.visible = true;
+    return;
+  }
+  solarOrbitKey = key;
+  const points = computeSolarOrbitEqj(sel.id, new Date(), makeObserver(loc), SOLAR_ORBIT_SEGMENTS);
+  const max = solarOrbitPositions.length / 3;
+  const count = Math.min(points.length, max);
+  for (let i = 0; i < count; i++) {
+    const p = points[i];
+    solarOrbitPositions[i * 3] = p[0] * SOLAR_ORBIT_RADIUS;
+    solarOrbitPositions[i * 3 + 1] = p[1] * SOLAR_ORBIT_RADIUS;
+    solarOrbitPositions[i * 3 + 2] = p[2] * SOLAR_ORBIT_RADIUS;
+  }
+  const attr = solarOrbitLine.geometry.getAttribute('position') as THREE.BufferAttribute;
+  attr.needsUpdate = true;
+  solarOrbitLine.geometry.setDrawRange(0, count);
+  (solarOrbitLine.material as THREE.LineBasicMaterial).color.set(sel.color || '#f6c177');
+  solarOrbitLine.visible = count > 2;
+}
+
+function ensureAllSolarOrbits() {
+  if (solarOrbitsGroup || !skyRig) return;
+  solarOrbitsGroup = new THREE.Group();
+  solarOrbitsGroup.name = 'solar-orbits';
+  solarOrbitsGroup.visible = false;
+  skyRig.add(solarOrbitsGroup);
+  for (const def of Object.values(BODY_BY_ID)) {
+    if (def.key === 'sun') continue;
+    const positions = new Float32Array(ALL_SOLAR_ORBIT_SEGMENTS * 3);
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    geometry.setDrawRange(0, 0);
+    const material = new THREE.LineBasicMaterial({
+      color: new THREE.Color(def.color),
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    const line = new THREE.LineLoop(geometry, material);
+    line.frustumCulled = false;
+    line.visible = false;
+    line.renderOrder = 1;
+    solarOrbitsGroup.add(line);
+    solarOrbitLines.push({ id: def.id, line, positions });
+  }
+}
+
+function updateAllSolarOrbits() {
+  if (!state.layers.orbits || state.phase !== 'sky') {
+    if (solarOrbitsGroup) solarOrbitsGroup.visible = false;
+    return;
+  }
+  ensureAllSolarOrbits();
+  if (!solarOrbitsGroup) return;
+  const loc = state.location;
+  const timeBucket = Math.floor(Date.now() / 600000);
+  const key = `${loc.lat.toFixed(2)}|${loc.lon.toFixed(2)}|${timeBucket}`;
+  if (key === allSolarOrbitsKey) {
+    solarOrbitsGroup.visible = true;
+    return;
+  }
+  allSolarOrbitsKey = key;
+  const observer = makeObserver(loc);
+  const now = new Date();
+  for (const item of solarOrbitLines) {
+    const points = computeSolarOrbitEqj(item.id, now, observer, ALL_SOLAR_ORBIT_SEGMENTS);
+    const max = item.positions.length / 3;
+    const count = Math.min(points.length, max);
+    for (let i = 0; i < count; i++) {
+      const p = points[i];
+      item.positions[i * 3] = p[0] * SOLAR_ORBIT_RADIUS;
+      item.positions[i * 3 + 1] = p[1] * SOLAR_ORBIT_RADIUS;
+      item.positions[i * 3 + 2] = p[2] * SOLAR_ORBIT_RADIUS;
+    }
+    const attr = item.line.geometry.getAttribute('position') as THREE.BufferAttribute;
+    attr.needsUpdate = true;
+    item.line.geometry.setDrawRange(0, count);
+    item.line.visible = count > 2;
+  }
+  solarOrbitsGroup.visible = true;
+}
+
+function ensureAsteroidBelt() {
+  if (asteroidBeltMesh || !skyRig) return;
+  const geometry = buildLowPolyAsteroidGeometry();
+  const material = new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false });
+  asteroidBeltMesh = new THREE.InstancedMesh(geometry, material, ASTEROID_BELT_COUNT);
+  asteroidBeltMesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+  asteroidBeltMesh.frustumCulled = false;
+  asteroidBeltMesh.visible = false;
+  asteroidBeltMesh.renderOrder = 1;
+  skyRig.add(asteroidBeltMesh);
+}
+
+function updateAsteroidBelt() {
+  if (!skyRig) return;
+  if (!state.layers.asteroidBelt || state.phase !== 'sky') {
+    if (asteroidBeltMesh) asteroidBeltMesh.visible = false;
+    return;
+  }
+  ensureAsteroidBelt();
+  if (!asteroidBeltMesh) return;
+  const timeBucket = Math.floor(Date.now() / 600000);
+  const key = `${timeBucket}`;
+  if (key === asteroidBeltKey) {
+    asteroidBeltMesh.visible = true;
+    return;
+  }
+  asteroidBeltKey = key;
+  const bodies = computeAsteroidBelt(new Date(), ASTEROID_BELT_COUNT);
+  const dummy = new THREE.Object3D();
+  const color = new THREE.Color();
+  const count = Math.min(bodies.length, ASTEROID_BELT_COUNT);
+  for (let i = 0; i < count; i++) {
+    const body = bodies[i];
+    const h0 = hashUnit(i * 11.3 + 1.7);
+    const h1 = hashUnit(i * 7.9 + 4.1);
+    const h2 = hashUnit(i * 5.7 + 9.2);
+    const h3 = hashUnit(i * 3.1 + 2.4);
+    const h4 = hashUnit(i * 13.7 + 6.8);
+    const h5 = hashUnit(i * 17.1 + 8.3);
+    const radius = 97.0 + h0 * 1.9;
+    dummy.position.set(body.dir[0] * radius, body.dir[1] * radius, body.dir[2] * radius);
+    dummy.rotation.set(h1 * Math.PI * 2, h2 * Math.PI * 2, h3 * Math.PI * 2);
+    const angularDeg = 0.26 + Math.pow(h4, 2.2) * 0.85;
+    const diameter = 2 * radius * Math.tan((angularDeg * D2R) / 2);
+    const s = diameter / 2;
+    dummy.scale.set(
+      s * (0.72 + h5 * 0.55),
+      s * (0.62 + hashUnit(i * 19.3 + 3.9) * 0.55),
+      s * (0.72 + hashUnit(i * 23.9 + 7.1) * 0.55),
+    );
+    dummy.updateMatrix();
+    asteroidBeltMesh.setMatrixAt(i, dummy.matrix);
+    const palette =
+      ASTEROID_BELT_COLORS[Math.floor(hashUnit(i * 29.3 + 1.1) * ASTEROID_BELT_COLORS.length) % ASTEROID_BELT_COLORS.length];
+    color.set(palette);
+    color.multiplyScalar(0.78 + hashUnit(i * 31.7 + 5.3) * 0.36);
+    asteroidBeltMesh.setColorAt(i, color);
+  }
+  asteroidBeltMesh.count = count;
+  asteroidBeltMesh.instanceMatrix.needsUpdate = true;
+  if (asteroidBeltMesh.instanceColor) asteroidBeltMesh.instanceColor.needsUpdate = true;
+  asteroidBeltMesh.visible = true;
 }
 
 // ---------------------------------------------------------------------------
@@ -1914,6 +2367,9 @@ function animate(nowMs: number) {
 
   updateBodies(state.vrActive);
   updateOrbitTrail();
+  updateSolarOrbit();
+  updateAllSolarOrbits();
+  updateAsteroidBelt();
 
   // AR passthrough: hide the opaque star map / star points and draw the live camera feed first,
   // then the full 3D sky overlay (bodies, satellites, constellation lines, labels) on top.
@@ -1925,8 +2381,8 @@ function animate(nowMs: number) {
   if (state.vrActive) {
     // Stereo Cardboard path: labels + gaze HUD live in the 3D scene so both eyes get lens distortion.
     updateVrLabels(camera.quaternion, nowMs);
-    updateVrGaze(nowMs);
     updateVrInfo(nowMs);
+    updateVrGaze(nowMs);
     renderVrFrame();
   } else if (arActive) {
     updateArLayout();

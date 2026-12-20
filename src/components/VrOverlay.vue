@@ -119,11 +119,11 @@
     </div>
 
     <footer class="vr-hint">
-      <span class="vr-hint__item"><i class="vr-hint__dot"></i> Look at a label for ~1 s to select</span>
+      <span class="vr-hint__item"><i class="vr-hint__dot"></i> Look at a label or card × for ~1 s</span>
       <span class="vr-hint__sep"></span>
-      <span class="vr-hint__item">Tap screen / viewer button = select</span>
+      <span class="vr-hint__item">Tap screen / viewer button = select / close card</span>
       <span class="vr-hint__sep"></span>
-      <span class="vr-hint__item">Back or Esc = exit</span>
+      <span class="vr-hint__item">Back or Esc = close card / exit VR</span>
     </footer>
   </div>
 </template>

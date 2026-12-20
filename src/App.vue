@@ -86,6 +86,10 @@ setupNativeBridge({
   onTrigger: () => store.triggerVR(),
   onBack: () => {
     if (state.vrActive) {
+      if (state.selectedId) {
+        store.closePanel();
+        return true;
+      }
       store.exitVR();
       return true;
     }
@@ -193,7 +197,8 @@ function onGlobalKey(e: KeyboardEvent) {
 
   if (e.key === 'Escape' && state.vrActive) {
     e.preventDefault();
-    store.exitVR();
+    if (state.selectedId) store.closePanel();
+    else store.exitVR();
     return;
   }
   const isSearchShortcut =

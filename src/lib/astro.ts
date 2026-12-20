@@ -2,6 +2,7 @@ import * as Astronomy from 'astronomy-engine';
 import type { BodyDef, DistantMoonDef, SmallBodyDef } from '../data/bodies';
 import {
   ASTEROID_DEFS,
+  BODY_BY_ID,
   BODY_DEFS,
   DISTANT_MOON_DEFS,
   GALILEAN_MOONS,
@@ -49,10 +50,11 @@ export function horToWorld(x: number, y: number, z: number): Vec3 {
 }
 
 export function eqjVecToWorld(v: { x: number; y: number; z: number }, rot: Astronomy.RotationMatrix): Vec3 {
+  // Astronomy Engine stores RotationMatrix.rot transposed relative to its RotateVector multiply order.
   const m = rot.rot;
-  const hx = m[0][0] * v.x + m[0][1] * v.y + m[0][2] * v.z;
-  const hy = m[1][0] * v.x + m[1][1] * v.y + m[1][2] * v.z;
-  const hz = m[2][0] * v.x + m[2][1] * v.y + m[2][2] * v.z;
+  const hx = m[0][0] * v.x + m[1][0] * v.y + m[2][0] * v.z;
+  const hy = m[0][1] * v.x + m[1][1] * v.y + m[2][1] * v.z;
+  const hz = m[0][2] * v.x + m[1][2] * v.y + m[2][2] * v.z;
   return horToWorld(hx, hy, hz);
 }
 
@@ -261,6 +263,129 @@ export function computeSolarObjects(
     });
   }
   return { objects, meshes };
+}
+
+/** Sidereal orbital periods in days for the Moon and planets, used to sample their sky-projected orbits. */
+const SOLAR_ORBIT_PERIOD_DAYS: Record<string, number> = {
+  moon: 27.321661,
+  mercury: 87.9691,
+  venus: 224.701,
+  mars: 686.98,
+  jupiter: 4332.589,
+  saturn: 10759.22,
+  uranus: 30685.4,
+  neptune: 60189,
+  pluto: 90560,
+};
+
+/**
+ * Sample the selected body's orbit as seen from the current observer, in EQJ J2000 unit vectors.
+ * The Earth (and observer) are held at the current instant while the body sweeps one sidereal
+ * period around its primary, so the resulting closed loop projects the true orbit onto the sky
+ * sphere (Earth-centred for the Moon, heliocentric for planets) instead of tracing Earth's daily
+ * rotation.
+ */
+export function computeSolarOrbitEqj(
+  bodyId: string,
+  date: Date,
+  observer: Astronomy.Observer,
+  segments = 240,
+): Vec3[] {
+  const def = BODY_BY_ID[bodyId];
+  const periodDays = SOLAR_ORBIT_PERIOD_DAYS[bodyId];
+  if (!def || def.key === 'sun' || !periodDays) return [];
+
+  const nowMs = date.getTime();
+  const periodMs = periodDays * 86400000;
+  const obs = Astronomy.ObserverVector(date, observer, false);
+  const isMoon = def.key === 'moon';
+  const earth = isMoon ? null : Astronomy.HelioVector(Astronomy.Body.Earth, date);
+  const points: Vec3[] = [];
+
+  for (let i = 0; i < segments; i++) {
+    const t = new Date(nowMs + (i / segments - 0.5) * periodMs);
+    let vx: number;
+    let vy: number;
+    let vz: number;
+    if (isMoon) {
+      const m = Astronomy.GeoMoon(t);
+      vx = m.x - obs.x;
+      vy = m.y - obs.y;
+      vz = m.z - obs.z;
+    } else {
+      const p = Astronomy.HelioVector(def.astro, t);
+      vx = p.x - earth!.x - obs.x;
+      vy = p.y - earth!.y - obs.y;
+      vz = p.z - earth!.z - obs.z;
+    }
+    const len = Math.hypot(vx, vy, vz) || 1;
+    points.push([vx / len, vy / len, vz / len]);
+  }
+  return points;
+}
+
+function mulberry32(seed: number) {
+  let t = seed >>> 0;
+  return () => {
+    t += 0x6d2b79f5;
+    let r = Math.imul(t ^ (t >>> 15), 1 | t);
+    r ^= r + Math.imul(r ^ (r >>> 7), 61 | r);
+    return ((r ^ (r >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export interface AsteroidBeltBody {
+  /** Geocentric EQJ J2000 unit direction. */
+  dir: Vec3;
+  distanceAu: number;
+}
+
+/**
+ * Deterministically populate the main asteroid belt (2.1–3.3 AU) with low-poly belt members and
+ * return their current geocentric sky directions for instanced rendering.
+ */
+export function computeAsteroidBelt(date: Date, count = 760): AsteroidBeltBody[] {
+  const rand = mulberry32(0x0a57e20d);
+  const earth = Astronomy.HelioVector(Astronomy.Body.Earth, date);
+  const jd = date.getTime() / 86400000 + 2440587.5;
+  const ce = Math.cos(OBLIQUITY_J2000);
+  const se = Math.sin(OBLIQUITY_J2000);
+  const out: AsteroidBeltBody[] = [];
+
+  for (let i = 0; i < count; i++) {
+    const a = 2.08 + 1.22 * rand();
+    const e = 0.012 + 0.17 * Math.pow(rand(), 1.6);
+    const inc = Math.pow(rand(), 1.7) * 16 * D2R;
+    const om = rand() * Math.PI * 2;
+    const w = rand() * Math.PI * 2;
+    const m0 = rand() * Math.PI * 2;
+    const periodDays = 365.2568983 * Math.pow(a, 1.5);
+    const M = m0 + ((2 * Math.PI) / periodDays) * (jd - 2451545.0);
+    let E = M + e * Math.sin(M);
+    for (let k = 0; k < 6; k++) {
+      E = E - (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    }
+    const xv = a * (Math.cos(E) - e);
+    const yv = a * Math.sqrt(1 - e * e) * Math.sin(E);
+    const cw = Math.cos(w);
+    const sw = Math.sin(w);
+    const co = Math.cos(om);
+    const so = Math.sin(om);
+    const ci = Math.cos(inc);
+    const si = Math.sin(inc);
+    const xe = (co * cw - so * sw * ci) * xv + (-co * sw - so * cw * ci) * yv;
+    const ye = (so * cw + co * sw * ci) * xv + (-so * sw + co * cw * ci) * yv;
+    const ze = sw * si * xv + cw * si * yv;
+    const xEq = xe;
+    const yEq = ye * ce - ze * se;
+    const zEq = ye * se + ze * ce;
+    const gx = xEq - earth.x;
+    const gy = yEq - earth.y;
+    const gz = zEq - earth.z;
+    const dist = Math.hypot(gx, gy, gz) || 1;
+    out.push({ dir: [gx / dist, gy / dist, gz / dist], distanceAu: dist });
+  }
+  return out;
 }
 
 export interface CatalogObjectOptions {
