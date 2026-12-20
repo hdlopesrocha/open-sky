@@ -2222,12 +2222,13 @@ function updateCamera(dt: number, nowMs: number) {
     return;
   }
 
-  if (state.mode === 'motion' && readTrackingTarget(900)) {
+  const tracked = readTrackingTarget(state.arActive ? 1400 : 900);
+  if ((state.arActive || state.mode === 'motion') && tracked) {
     if (sensorNeedsSnap) {
       camera.quaternion.copy(_qTarget);
       sensorNeedsSnap = false;
     } else {
-      camera.quaternion.slerp(_qTarget, 1 - Math.exp(-dt * 16));
+      camera.quaternion.slerp(_qTarget, 1 - Math.exp(-dt * (state.arActive ? 22 : 16)));
     }
     fly = null;
   } else if (state.mode === 'motion') {
@@ -2236,6 +2237,18 @@ function updateCamera(dt: number, nowMs: number) {
     camera.quaternion.setFromEuler(_euler);
   } else {
     setManualCamera(dt, nowMs);
+  }
+
+  // In AR, project the sky with exactly the visible field of view of the rear camera feed so
+  // objects stay on top of the real Sun/Moon/planets through the pass-through image.
+  if (state.arActive) {
+    const arFov = arCameraVerticalFovDeg();
+    if (Math.abs(camera.fov - arFov) > 0.0005) {
+      camera.fov = arFov;
+      camera.updateProjectionMatrix();
+    }
+    camera.updateMatrixWorld(true);
+    return;
   }
 
   // Smooth zoom (manual and motion modes)
@@ -2435,6 +2448,30 @@ function disposeArResources() {
   arCamera = null;
   arVideoTexture = null;
   arVideo = null;
+}
+
+/**
+ * Vertical FOV that matches the rear-camera feed as it is displayed with object-fit: cover.
+ * Phone rear cameras have roughly a 66° field of view along the sensor's long side; the short
+ * side is cropped by cover when the display is narrower/taller. Keep the long side fixed so the
+ * sky overlay aligns with the camera in both portrait and landscape.
+ */
+function arCameraVerticalFovDeg(): number {
+  const aspect = width / Math.max(height, 1);
+  const vw = arVideo?.videoWidth || 0;
+  const vh = arVideo?.videoHeight || 0;
+  const longFovRad = 66 * D2R;
+  if (!(vw > 0 && vh > 0)) return 66;
+  const vAspect = vw / vh;
+  const longTan = Math.tan(longFovRad / 2);
+  let fullTanV: number;
+  if (vAspect >= 1) {
+    fullTanV = longTan / vAspect;
+  } else {
+    fullTanV = longTan;
+  }
+  const visibleV = vAspect > aspect ? 1 : vAspect / aspect;
+  return clamp(2 * Math.atan(fullTanV * visibleV) * R2D, 1.5, 120);
 }
 
 function updateArLayout(viewportAspect?: number, lensCenter = 0) {
@@ -2870,8 +2907,13 @@ onMounted(() => {
     watch(
       () => state.arActive,
       (active) => {
-        if (active) setupArResources();
-        else disposeArResources();
+        if (active) {
+          setupArResources();
+          // Snap the sky to the current sensor orientation when AR starts instead of sliding in.
+          sensorNeedsSnap = true;
+        } else {
+          disposeArResources();
+        }
       },
     ),
   );

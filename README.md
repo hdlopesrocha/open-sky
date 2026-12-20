@@ -142,7 +142,9 @@ live sky on the rear camera feed:
   audio: false })` feeds a `THREE.VideoTexture` drawn fullscreen (aspect-cover) in an orthographic
   pass before the 3D sky scene. The opaque NASA star map and star points are hidden while AR is on;
   bodies, satellites, constellation figures, orbit tracks, labels and the HUD remain anchored to
-  their true alt/az directions, so labels line up with what the camera sees.
+  their true alt/az directions, and AR automatically enables motion tracking and matches the sky
+  projection to the rear camera's visible field of view (portrait or landscape), so labels and
+  planets/Sun line up with what the camera sees.
 - **Toggle / lifecycle** — tap AR again to exit; the camera stream and its off-screen `<video>` are
   released immediately, and on tab hide / unmount too. AR stays active when entering VR and can be
   toggled from the VR bar: the live camera feed is rendered behind the sky in **both stereo eyes** with

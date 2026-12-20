@@ -1101,6 +1101,15 @@ async function enterAR() {
     toast(arFailureMessage(status), 'warn', 5200);
     return;
   }
+  // AR needs the compass/gyro so the sky follows the rear camera. Start the motion request
+  // synchronously inside this user gesture (required by iOS permission prompts) and switch to
+  // motion tracking even if the visitor entered the sky with swipe mode.
+  const hasMotion = getNativeOrientation(1200) !== null || orientationTracker.latest !== null;
+  const motionPromise = hasMotion ? null : enableMotionInternal(1600);
+  if (hasMotion) {
+    state.mode = 'motion';
+    state.follow = false;
+  }
   const seq = ++arRequestSeq;
   state.arStatus = 'requesting';
   state.searchOpen = false;
@@ -1149,6 +1158,21 @@ async function enterAR() {
     }
     state.arActive = true;
     state.arStatus = 'active';
+    if (state.motionStatus === 'active') {
+      state.mode = 'motion';
+      state.follow = false;
+    } else if (motionPromise) {
+      void motionPromise.then((res) => {
+        if (res.ok) {
+          if (seq === arRequestSeq && state.arActive && !state.vrActive) {
+            state.mode = 'motion';
+            state.follow = false;
+          }
+        } else if (seq === arRequestSeq && state.arActive && !state.vrActive) {
+          toast('AR needs motion tracking to line up with the camera — allow motion sensors or drag to look around.', 'warn', 5200);
+        }
+      });
+    }
     nativeCall('haptic');
   } catch (err) {
     if (seq !== arRequestSeq) return;
